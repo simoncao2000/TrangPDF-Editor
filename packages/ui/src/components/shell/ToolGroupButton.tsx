@@ -1,3 +1,4 @@
+import { label as keyLabel } from "../../actions/keys";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TOOL_INFO } from "../../editor/tool-catalog";
@@ -67,7 +68,7 @@ export function ToolGroupButton({ name, tools, current, upright, disabled, onPic
         ref={buttonRef}
         icon={shown.icon}
         label={`${name}: ${shown.label}`}
-        shortcut={shown.key?.toUpperCase()}
+        shortcut={keyLabel(shown.keys)}
         pressed={inHand}
         disabled={disabled}
         hasMenu
@@ -84,7 +85,7 @@ export function ToolGroupButton({ name, tools, current, upright, disabled, onPic
             style={menuAt}
           >
             {tools.map((tool) => {
-              const { label, key, icon: Icon } = TOOL_INFO[tool];
+              const { label, keys, icon: Icon } = TOOL_INFO[tool];
               return (
                 <button
                   key={tool}
@@ -99,7 +100,7 @@ export function ToolGroupButton({ name, tools, current, upright, disabled, onPic
                 >
                   <Icon className="size-4 text-muted" aria-hidden="true" />
                   {label}
-                  {key && <span className="ml-auto font-mono text-2xs text-muted">{key.toUpperCase()}</span>}
+                  {keys && <span className="ml-auto font-mono text-2xs text-muted">{keyLabel(keys)}</span>}
                 </button>
               );
             })}

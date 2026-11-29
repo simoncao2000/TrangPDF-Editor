@@ -1,3 +1,4 @@
+import type { Keys } from "../actions/keys";
 /**
  * Every tool once: its name, its key and its icon, and how the palette lays them out. The tool
  * palette and the Tools menu both read this, so a new tool is added here only.
@@ -26,26 +27,27 @@ export interface ToolInfo {
   readonly tool: Tool;
   readonly label: string;
   /** Single-key shortcut, lower case; none for tools picked only from their group. */
-  readonly key?: string;
+  readonly keys?: Keys;
+  readonly group: number;
   readonly icon: LucideIcon;
 }
 
 export const TOOL_INFO: Readonly<Record<Tool, ToolInfo>> = {
-  select: { tool: "select", label: "Select", key: "v", icon: MousePointer2 },
-  editText: { tool: "editText", label: "Edit text", key: "e", icon: TextCursorInput },
-  note: { tool: "note", label: "Note", key: "n", icon: MessageSquarePlus },
-  highlight: { tool: "highlight", label: "Highlight", key: "h", icon: Highlighter },
-  underline: { tool: "underline", label: "Underline", key: "u", icon: Underline },
-  strikeout: { tool: "strikeout", label: "Strikethrough", key: "k", icon: Strikethrough },
-  squiggly: { tool: "squiggly", label: "Squiggly", icon: Spline },
-  ink: { tool: "ink", label: "Draw", key: "d", icon: PenLine },
-  square: { tool: "square", label: "Rectangle", key: "r", icon: Square },
-  circle: { tool: "circle", label: "Ellipse", key: "o", icon: Circle },
-  line: { tool: "line", label: "Line", key: "l", icon: Minus },
-  arrow: { tool: "arrow", label: "Arrow", key: "a", icon: MoveUpRight },
-  textBox: { tool: "textBox", label: "Add text", key: "t", icon: Type },
-  image: { tool: "image", label: "Image", key: "i", icon: ImagePlus },
-  sign: { tool: "sign", label: "Sign", key: "g", icon: Signature },
+  select: { tool: "select", group: 0, label: "Select", keys: { key: "v" }, icon: MousePointer2 },
+  editText: { tool: "editText", group: 0, label: "Edit text", keys: { key: "e" }, icon: TextCursorInput },
+  note: { tool: "note", group: 1, label: "Note", keys: { key: "n" }, icon: MessageSquarePlus },
+  highlight: { tool: "highlight", group: 1, label: "Highlight", keys: { key: "h" }, icon: Highlighter },
+  underline: { tool: "underline", group: 1, label: "Underline", keys: { key: "u" }, icon: Underline },
+  strikeout: { tool: "strikeout", group: 1, label: "Strikethrough", keys: { key: "k" }, icon: Strikethrough },
+  squiggly: { tool: "squiggly", group: 1, label: "Squiggly", icon: Spline },
+  ink: { tool: "ink", group: 2, label: "Draw", keys: { key: "d" }, icon: PenLine },
+  square: { tool: "square", group: 2, label: "Rectangle", keys: { key: "r" }, icon: Square },
+  circle: { tool: "circle", group: 2, label: "Ellipse", keys: { key: "o" }, icon: Circle },
+  line: { tool: "line", group: 2, label: "Line", keys: { key: "l" }, icon: Minus },
+  arrow: { tool: "arrow", group: 2, label: "Arrow", keys: { key: "a" }, icon: MoveUpRight },
+  textBox: { tool: "textBox", group: 2, label: "Add text", keys: { key: "t" }, icon: Type },
+  image: { tool: "image", group: 2, label: "Image", keys: { key: "i" }, icon: ImagePlus },
+  sign: { tool: "sign", group: 2, label: "Sign", keys: { key: "g" }, icon: Signature },
 };
 
 /** A palette slot: one tool, or a group shown as its last-used tool with the others in a menu. */

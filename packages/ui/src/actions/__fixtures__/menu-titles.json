@@ -1,0 +1,35 @@
+{
+  "File": ["Open…", "Save", "Save as…", "Import pages from a file…", "Export a copy…", "Close file"],
+  "Edit": ["Undo", "Redo", "Find…"],
+  "View": [
+    "Hide Pages panel",
+    "Show Properties panel",
+    "Zoom in",
+    "Zoom out",
+    "Fit width",
+    "Fit page",
+    "Theme: Match system",
+    "Theme: Light",
+    "Theme: Dark"
+  ],
+  "Tools": [
+    "Select",
+    "Edit text",
+    "Note",
+    "Highlight",
+    "Underline",
+    "Strikethrough",
+    "Squiggly",
+    "Draw",
+    "Rectangle",
+    "Ellipse",
+    "Line",
+    "Arrow",
+    "Add text",
+    "Image",
+    "Sign",
+    "Turn tools flat",
+    "Put tools back"
+  ],
+  "Pages": ["Organize pages", "Rotate clockwise", "Rotate counter-clockwise", "Next page", "Previous page"]
+}

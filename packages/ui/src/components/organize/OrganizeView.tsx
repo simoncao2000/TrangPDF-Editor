@@ -1,3 +1,4 @@
+import { useOrganizeKeys } from "../../actions/use-action-keys";
 import {
   closestCenter,
   DndContext,
@@ -18,14 +19,12 @@ import { FilePlus2 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useDocument, useEditorServices } from "../../editor/hooks";
 import { useDocumentActions } from "../../editor/use-document-actions";
-import { useExport } from "../../editor/use-export";
-import { useShortcuts } from "../../hooks/use-shortcut";
 import { useOpenPanel, useViewMode } from "../../routing/hooks";
 import { useViewer } from "../../state/viewer-store";
 import { Button } from "../primitives/Button";
 import { PageCanvas } from "../viewer/PageCanvas";
 import { usePageDrawInfo } from "../viewer/use-page-geometry";
-import { useInsertPending, useStartInsertPages } from "../../editor/use-insert-pages";
+import { useActions } from "../../actions/use-actions";
 import { MoveToSheet } from "./MoveToSheet";
 import { PageMenu, type PageMenuAnchor } from "./PageMenu";
 import { PhonePageBar } from "./PhonePageBar";
@@ -77,7 +76,9 @@ interface OrganizeViewProps {
 export function OrganizeView({ narrow = false }: OrganizeViewProps) {
   const { session } = useEditorServices();
   const actions = useDocumentActions();
-  const startExport = useExport((state) => state.open);
+  const commands = useActions();
+  /** @param id The editor action to invoke. @returns Nothing. */
+  const run = (id: string) => commands.find((action) => action.id === id && action.enabled)?.run();
   const pages = usePageDrawInfo();
   const refs = useDocument((state) => state.pages);
   const sources = useDocument((state) => state.sources);
@@ -92,8 +93,15 @@ export function OrganizeView({ narrow = false }: OrganizeViewProps) {
   const [more, setMore] = useState(false);
   const pendingHold = useRef<PageMenuAnchor | null>(null);
   const [dragWidth, setDragWidth] = useState(TILE_PAGE_WIDTH);
-  const startInsert = useStartInsertPages();
-  const inserting = useInsertPending();
+  useOrganizeKeys(
+    !!(menu || more || dragging),
+    menu || more
+      ? () => {
+          setMenu(null);
+          setMore(false);
+        }
+      : undefined,
+  );
 
   const order = useMemo(() => pages.map((page) => page.id), [pages]);
   const selected = useMemo(() => new Set(selection), [selection]);
@@ -185,29 +193,7 @@ export function OrganizeView({ narrow = false }: OrganizeViewProps) {
     setDragging(null);
   }
 
-  const canDelete = selection.length > 0 && selection.length < order.length;
-  useShortcuts(
-    [
-      [{ key: "delete" }, () => canDelete && actions.remove(selection)],
-      [{ key: "backspace" }, () => canDelete && actions.remove(selection)],
-      [{ key: "a", mod: true }, () => session.select(order)],
-      [{ key: "escape" }, () => (selection.length ? session.select([]) : setMode("read"))],
-    ],
-    !inserting && !busy && !menu && !more && !panel && !dragging,
-  );
-
-  useShortcuts(
-    [
-      [
-        { key: "escape" },
-        () => {
-          setMenu(null);
-          setMore(false);
-        },
-      ],
-    ],
-    Boolean(menu || more),
-  );
+  const canDelete = commands.some((action) => action.id === "delete-pages" && action.enabled);
 
   const menuIndex = menu ? order.indexOf(menu.id) : -1;
   const menuPage = refs[menuIndex];
@@ -237,7 +223,7 @@ export function OrganizeView({ narrow = false }: OrganizeViewProps) {
             count={order.length}
             busy={busy}
             allSelected={selection.length === order.length}
-            insert={() => void startInsert()}
+            insert={() => run("import-pages")}
             toggle={() => session.select(selection.length === order.length ? [] : order)}
             done={() => open(firstSelected >= 0 ? firstSelected : currentPage)}
           />
@@ -324,12 +310,12 @@ export function OrganizeView({ narrow = false }: OrganizeViewProps) {
             setMore(false);
             session.select([]);
           }}
-          onSelectAll={() => session.select(order)}
-          onInsert={() => void startInsert()}
+          onSelectAll={() => run("select-pages")}
+          onInsert={() => run("import-pages")}
           onRead={() => open(currentPage)}
-          onRotate={() => actions.rotate(selection, 90)}
-          onExtract={() => startExport("selected")}
-          onDelete={() => actions.remove(selection)}
+          onRotate={() => run("rotate-cw")}
+          onExtract={() => run("export-pages")}
+          onDelete={() => run("delete-pages")}
           onMore={() => setMore(!more)}
         />
       )}
@@ -341,10 +327,10 @@ export function OrganizeView({ narrow = false }: OrganizeViewProps) {
             count={selection.length}
             canDelete={canDelete}
             busy={busy}
-            onRotateLeft={() => actions.rotate(selection, -90)}
-            onRotateRight={() => actions.rotate(selection, 90)}
-            onExtract={() => startExport("selected")}
-            onDelete={() => actions.remove(selection)}
+            onRotateLeft={() => run("rotate-ccw")}
+            onRotateRight={() => run("rotate-cw")}
+            onExtract={() => run("export-pages")}
+            onDelete={() => run("delete-pages")}
             onClear={() => session.select([])}
           />
         </div>
@@ -375,7 +361,7 @@ export function OrganizeView({ narrow = false }: OrganizeViewProps) {
             setMenu(null);
             if (busy) return;
             session.select([menu.id]);
-            void startInsert();
+            run("import-pages");
           }}
           onExtract={() => {
             setMenu(null);

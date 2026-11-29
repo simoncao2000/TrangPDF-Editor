@@ -26,7 +26,7 @@ export const Phone: Story = {
     <EditorFixture sample="text" path="/">
       <div className="relative grid h-full min-h-0 max-w-sm">
         <PageViewport {...args} />
-        <PhoneTools keysEnabled showTray />
+        <PhoneTools showTray />
       </div>
     </EditorFixture>
   ),

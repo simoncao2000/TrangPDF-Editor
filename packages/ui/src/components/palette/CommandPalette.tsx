@@ -1,3 +1,4 @@
+import { label as keyLabel } from "../../actions/keys";
 import type { DocumentMatch } from "@pdf-editor/core";
 import { ArrowRight, CornerDownLeft, FileText, Search, TextSearch } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -8,7 +9,7 @@ import { useOpenPanel } from "../../routing/hooks";
 import { usePaletteQuery } from "../../state/palette-store";
 import { useViewer } from "../../state/viewer-store";
 import { matchScore, parseQuery, tidySnippet } from "./query";
-import { useCommands } from "../../editor/use-commands";
+import { useActions } from "../../actions/use-actions";
 import { palettePresentation } from "./palette-presentation";
 
 /** Text matches shown at most. */
@@ -186,7 +187,7 @@ function usePaletteItems(
   showHint: boolean,
 ) {
   const { workspace, session } = useEditorServices();
-  const commands = useCommands();
+  const commands = useActions();
   const tabs = useStore(workspace.store, (state) => state.tabs);
   const pageCount = useDocument((state) => state.pages.length);
   const fileName = useDocument((state) => state.fileName);
@@ -210,7 +211,7 @@ function usePaletteItems(
           id: command.id,
           section: "Commands",
           content: command.title,
-          hint: command.shortcut,
+          hint: keyLabel(command.keys),
           run: then(command.run),
         }));
     }

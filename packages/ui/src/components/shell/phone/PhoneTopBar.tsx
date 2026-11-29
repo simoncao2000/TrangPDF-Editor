@@ -1,8 +1,7 @@
 import { ChevronDown, Ellipsis, FileText, Save, type LucideIcon } from "lucide-react";
 import { useStore } from "zustand";
 import { useDocument, useEditorServices } from "../../../editor/hooks";
-import { useCommands } from "../../../editor/use-commands";
-import { useDocumentActions } from "../../../editor/use-document-actions";
+import { useActions } from "../../../actions/use-actions";
 import { useOpenPanel } from "../../../routing/hooks";
 
 /**
@@ -10,9 +9,8 @@ import { useOpenPanel } from "../../../routing/hooks";
  * @returns The phone header.
  */
 export function PhoneTopBar() {
-  const { files, workspace } = useEditorServices();
-  const { save, saveAs } = useDocumentActions();
-  const commands = useCommands();
+  const { workspace } = useEditorServices();
+  const commands = useActions();
   const status = useDocument((state) => state.status);
   const fileName = useDocument((state) => state.fileName);
   const tabCount = useStore(workspace.store, (state) => state.tabs.length);
@@ -50,7 +48,7 @@ export function PhoneTopBar() {
         label="Save"
         disabled={!dirty}
         dirty={dirty}
-        onClick={() => void (files.canSaveInPlace ? save() : saveAs())}
+        onClick={() => commands.find((action) => action.id === "save")?.run()}
       />
       <TopAction icon={Ellipsis} label="More" expanded={panel === "more"} onClick={() => openPanel("more")} />
     </header>

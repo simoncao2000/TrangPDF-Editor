@@ -1,4 +1,5 @@
-import { useFileOpener } from "../../editor/use-file-opener";
+import { label as keyLabel } from "../../actions/keys";
+import { useActions } from "../../actions/use-actions";
 import { Button } from "../primitives/Button";
 import { Logo } from "../primitives/Logo";
 import { ThemeMenu } from "../primitives/ThemeMenu";
@@ -17,8 +18,7 @@ interface StartScreenProps {
  * @returns The start screen.
  */
 export function StartScreen({ dragging }: StartScreenProps) {
-  const { openFromPicker } = useFileOpener();
-  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+  const open = useActions().find((action) => action.id === "open");
 
   return (
     <div className="grid h-dvh grid-rows-[auto_1fr] bg-canvas">
@@ -47,13 +47,7 @@ export function StartScreen({ dragging }: StartScreenProps) {
             </span>
             <h2 className="font-hand text-[1.44rem] font-normal">{dragging ? "Drop to open" : "Drop a PDF here"}</h2>
             <p className="text-sm text-muted">or choose one from this device</p>
-            <Button
-              variant="primary"
-              size="lg"
-              icon={FolderOpen}
-              shortcut={isMac ? "⌘O" : "Ctrl O"}
-              onClick={openFromPicker}
-            >
+            <Button variant="primary" size="lg" icon={FolderOpen} shortcut={keyLabel(open?.keys)} onClick={open?.run}>
               Choose a file
             </Button>
           </div>

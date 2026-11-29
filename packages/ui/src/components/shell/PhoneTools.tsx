@@ -1,11 +1,12 @@
+import { useActions } from "../../actions/use-actions";
+import { label as keyLabel } from "../../actions/keys";
 import { useSignatureDrag } from "../signatures/signature-pages";
 import { annotationRevisionOf } from "@pdf-editor/core";
 import { ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useDocument } from "../../editor/hooks";
 import { nextPhoneRecent, PHONE_FIXED, PHONE_MORE, phoneSlotId } from "../../editor/phone-slots";
-import { ALL_TOOLS, TOOL_INFO, type PaletteSlot } from "../../editor/tool-catalog";
-import { useShortcuts } from "../../hooks/use-shortcut";
+import { TOOL_INFO, type PaletteSlot } from "../../editor/tool-catalog";
 import { isDrawingTool, useAnnotationUi, type SelectedAnnotation, type Tool } from "../../state/annotation-store";
 import { useOpenPanel, useViewMode } from "../../routing/hooks";
 import { ANNOTATION_NAMES } from "../annotations/annotation-display";
@@ -44,21 +45,19 @@ const GROUP_TICK = [
 const SURFACE_HANDOFF_MS = 150;
 
 interface PhoneToolsProps {
-  readonly keysEnabled: boolean;
   readonly showTray: boolean;
 }
 
 /**
- * Keeps the phone's tool shortcuts and recent slot available across Read and Organize.
- * @param props Whether shortcuts and the tool tray are available.
+ * Keeps the recent tool across Read and Organize.
+ * @param props Whether the tool tray is available.
  * @returns The fixed bar and options tray in Read mode.
  */
-export function PhoneTools({ keysEnabled, showTray }: PhoneToolsProps) {
-  const status = useDocument((state) => state.status);
-  const { mode, setMode } = useViewMode();
-  const setTool = useAnnotationUi((state) => state.setTool);
+export function PhoneTools({ showTray }: PhoneToolsProps) {
+  const actions = useActions();
+  const { mode } = useViewMode();
   const [recent, setRecent] = useState<PaletteSlot | null>(null);
-  const editable = status === "clean" || status === "dirty";
+  const editable = actions.find((action) => action.id === "tool-select")?.enabled ?? false;
 
   /**
    * Activates a tool and brings the page back into view.
@@ -66,17 +65,8 @@ export function PhoneTools({ keysEnabled, showTray }: PhoneToolsProps) {
    * @returns Nothing.
    */
   function pick(next: Tool) {
-    setMode("read");
-    setTool(next);
+    actions.find((action) => action.id === `tool-${next}`)?.run();
   }
-
-  useShortcuts(
-    [
-      ...ALL_TOOLS.flatMap(({ tool: next, key }) => (key ? [[{ key }, () => pick(next)] as const] : [])),
-      [{ key: "escape" }, () => setTool("select")] as const,
-    ],
-    keysEnabled && editable,
-  );
 
   if (mode === "organize") return null;
   return <PhoneToolBar editable={editable} recent={recent} showTray={showTray} onPick={pick} onRecent={setRecent} />;
@@ -314,7 +304,7 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
   function renderSlot(slot: PaletteSlot, isRecent = false) {
     const id = phoneSlotId(slot);
     const represented = representedTool(slot);
-    const { icon: Icon, key, label } = TOOL_INFO[represented];
+    const { icon: Icon, keys, label } = TOOL_INFO[represented];
     const group = slot.kind === "group" ? slot : null;
     const pressed = group ? group.tools.includes(tool) : represented === tool;
     const name = group ? `${group.name}: ${label}` : label;
@@ -323,7 +313,7 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
         <button
           type="button"
           id={group ? `${toolbarId}-${id}` : undefined}
-          aria-label={`${name}${isRecent ? " (last used)" : key ? ` (${key.toUpperCase()})` : ""}`}
+          aria-label={`${name}${isRecent ? " (last used)" : keys ? ` (${keyLabel(keys)})` : ""}`}
           aria-pressed={pressed}
           aria-haspopup={group ? "menu" : undefined}
           aria-expanded={group ? open === id : undefined}

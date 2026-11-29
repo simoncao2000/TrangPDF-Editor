@@ -17,17 +17,11 @@ import { PanelTabs } from "./phone/PanelTabs";
 import { PhoneTopBar } from "./phone/PhoneTopBar";
 import { PhoneTools } from "./PhoneTools";
 
-interface PhoneShellProps {
-  /** False while a dialog is open, so shortcuts do not fire behind it. */
-  readonly keysEnabled: boolean;
-}
-
 /**
  * Shows the phone editor, floating tools and URL-backed panels.
- * @param props Whether keyboard shortcuts are on.
  * @returns The phone layout.
  */
-export function PhoneShell({ keysEnabled }: PhoneShellProps) {
+export function PhoneShell() {
   const status = useDocument((state) => state.status);
   const fileName = useDocument((state) => state.fileName);
   const pageCount = useDocument((state) => state.pages.length);
@@ -71,7 +65,7 @@ export function PhoneShell({ keysEnabled }: PhoneShellProps) {
             {currentPage + 1} / {pageCount}
           </span>
         )}
-        {ready && <PhoneTools keysEnabled={keysEnabled && !panel} showTray={!panel} />}
+        {ready && <PhoneTools showTray={!panel} />}
       </div>
       <PanelTabs threadCount={count} progress={fieldMessage ? undefined : progress} />
 
