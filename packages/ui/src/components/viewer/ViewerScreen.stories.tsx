@@ -8,7 +8,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  args: { narrow: false, dragging: false, keysEnabled: true },
+  args: { narrow: false, dragging: false },
   /** @param args The component props. @returns The component in the routed editor. */
   render: (args) => (
     <EditorFixture sample="text" path="/">

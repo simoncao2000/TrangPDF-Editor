@@ -1,3 +1,4 @@
+import { ActionProvider } from "../src/actions/use-actions";
 /// <reference types="vite/client" />
 import wasmUrl from "@embedpdf/pdfium/pdfium.wasm?url";
 import {
@@ -96,7 +97,9 @@ export function EditorFixture({
   if (!services) return <p role="status">Opening sample PDF…</p>;
   return (
     <EditorRouter history={history}>
-      <EditorProvider services={services}>{children}</EditorProvider>
+      <EditorProvider services={services}>
+        <ActionProvider>{children}</ActionProvider>
+      </EditorProvider>
     </EditorRouter>
   );
 }

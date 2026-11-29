@@ -1,13 +1,11 @@
-import { RectangleHorizontal, RectangleVertical, Redo2, Undo2 } from "lucide-react";
+import { label as keyLabel } from "../../actions/keys";
+import { RectangleHorizontal, RectangleVertical } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { useDocument } from "../../editor/hooks";
-import { ALL_TOOLS, PALETTE, TOOL_INFO } from "../../editor/tool-catalog";
-import { useDocumentActions } from "../../editor/use-document-actions";
+import { useActions } from "../../actions/use-actions";
+import { PALETTE, TOOL_INFO } from "../../editor/tool-catalog";
 import { useElementSize } from "../../hooks/use-element-size";
-import { useShortcuts } from "../../hooks/use-shortcut";
 import { useAnnotationUi, type Tool } from "../../state/annotation-store";
 import { useLayout } from "../../state/layout-store";
-import { useViewMode } from "../../routing/hooks";
 import { PLACEMENT_MARGIN, placeInside, type Point, type Size } from "./tool-placement";
 import { PaletteButton } from "./PaletteButton";
 import { ToolGroupButton } from "./ToolGroupButton";
@@ -26,33 +24,24 @@ const ARROWS: Record<string, readonly [number, number]> = {
 interface ToolPaletteProps {
   /** The document area's size; the palette always stays inside it. */
   readonly area: Size;
-  /** False while a dialog is open, so single-key shortcuts do not fire behind it. */
-  readonly keysEnabled: boolean;
 }
 
 /**
- * The floating tool palette, Acrobat style: Undo and Redo and the tools on a raised card over the
- * document. Drag its grip to put it anywhere (or press the arrow keys on the grip); the rotate
- * button turns it flat or upright. It is kept inside the document area at every size, so it never
- * goes missing when the window shrinks. V, E, H, D, S and T pick tools; Escape goes back to Select.
- * @param props The area it floats in and whether shortcuts are on.
+ * Floating history and tool controls. The grip supports pointer and keyboard positioning.
+ * @param props The area it floats in.
  * @returns The palette.
  */
-export function ToolPalette({ area, keysEnabled }: ToolPaletteProps) {
-  const actions = useDocumentActions();
-  const status = useDocument((state) => state.status);
-  const undoLabel = useDocument((state) => state.undoLabel);
-  const redoLabel = useDocument((state) => state.redoLabel);
+export function ToolPalette({ area }: ToolPaletteProps) {
+  const actions = useActions();
+  const history = actions.filter(({ id }) => id === "undo" || id === "redo");
   const tool = useAnnotationUi((state) => state.tool);
-  const setTool = useAnnotationUi((state) => state.setTool);
-  const { setMode } = useViewMode();
   const layout = useLayout();
   const paletteRef = useRef<HTMLElement>(null);
   const size = useElementSize(paletteRef);
   const drag = useRef<{ pointerId: number; from: Point; start: Point } | null>(null);
   const [dragged, setDragged] = useState<Point | null>(null);
 
-  const editable = status === "clean" || status === "dirty";
+  const editable = actions.find((action) => action.id === "tool-select")?.enabled ?? false;
   const upright = layout.toolOrientation === "vertical";
   const placed = placeInside(dragged ?? layout.toolPosition ?? DEFAULT_POSITION, size, area);
 
@@ -61,18 +50,7 @@ export function ToolPalette({ area, keysEnabled }: ToolPaletteProps) {
    * @param next The tool to activate.
    * @returns Nothing.
    */
-  const pick = (next: Tool) => {
-    setMode("read");
-    setTool(next);
-  };
-
-  useShortcuts(
-    [
-      ...ALL_TOOLS.flatMap(({ tool: next, key }) => (key ? [[{ key }, () => pick(next)] as const] : [])),
-      [{ key: "escape" }, () => setTool("select")] as const,
-    ],
-    keysEnabled && editable,
-  );
+  const pick = (next: Tool) => actions.find((action) => action.id === `tool-${next}`)?.run();
 
   /**
    * Starts dragging the palette.
@@ -160,18 +138,15 @@ export function ToolPalette({ area, keysEnabled }: ToolPaletteProps) {
           aria-hidden="true"
         />
       </button>
-      <PaletteButton
-        icon={Undo2}
-        label={undoLabel ? `Undo ${undoLabel.toLowerCase()}` : "Undo"}
-        disabled={!editable || !undoLabel}
-        onClick={actions.undo}
-      />
-      <PaletteButton
-        icon={Redo2}
-        label={redoLabel ? `Redo ${redoLabel.toLowerCase()}` : "Redo"}
-        disabled={!editable || !redoLabel}
-        onClick={actions.redo}
-      />
+      {history.map((action) => (
+        <PaletteButton
+          key={action.id}
+          icon={action.icon}
+          label={action.title}
+          disabled={!action.enabled}
+          onClick={action.run}
+        />
+      ))}
       {divider}
       <div
         role="group"
@@ -192,13 +167,13 @@ export function ToolPalette({ area, keysEnabled }: ToolPaletteProps) {
               />
             );
           }
-          const { label, key, icon } = TOOL_INFO[slot.tool];
+          const { label, keys, icon } = TOOL_INFO[slot.tool];
           return (
             <PaletteButton
               key={slot.tool}
               icon={icon}
               label={label}
-              shortcut={key?.toUpperCase()}
+              shortcut={keyLabel(keys)}
               pressed={slot.tool === tool}
               disabled={!editable}
               onClick={() => pick(slot.tool)}
@@ -211,7 +186,7 @@ export function ToolPalette({ area, keysEnabled }: ToolPaletteProps) {
         icon={upright ? RectangleHorizontal : RectangleVertical}
         label={upright ? "Turn the tools flat" : "Turn the tools upright"}
         muted
-        onClick={layout.turnTools}
+        onClick={() => actions.find((action) => action.id === "turn-tools")?.run()}
       />
     </nav>
   );

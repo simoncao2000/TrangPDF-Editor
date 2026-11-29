@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { ActionProvider, useActions } from "../actions/use-actions";
+import { OrganizeKeys, useActionKeys } from "../actions/use-action-keys";
+import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { useDocument, useEditorServices } from "../editor/hooks";
 import { useLeaveGuard } from "../editor/leave-guard";
-import { useDocumentActions } from "../editor/use-document-actions";
 import { useFileError, useFileOpener } from "../editor/use-file-opener";
 import { useMediaQuery, WIDE_LAYOUT_QUERY } from "../hooks/use-media-query";
-import { useShortcuts } from "../hooks/use-shortcut";
 import { useCopySelection } from "./page-text/use-copy-selection";
 import { useWindowFileDrop } from "../hooks/use-window-file-drop";
 import { useAnnotationUi } from "../state/annotation-store";
@@ -30,11 +30,23 @@ import { ViewerScreen } from "./viewer/ViewerScreen";
  * @returns The current screen and any open dialog.
  */
 export function EditorApp() {
+  const scope = useRef({ blocked: false });
+  return (
+    <ActionProvider>
+      <OrganizeKeys.Provider value={scope}>
+        <Editor />
+      </OrganizeKeys.Provider>
+    </ActionProvider>
+  );
+}
+
+/** @returns The editor and its active dialogs. */
+function Editor() {
   useCopySelection();
   useViewUrl();
-  const { workspace, files } = useEditorServices();
-  const { openFromPicker, openFromDrop } = useFileOpener();
-  const actions = useDocumentActions();
+  const { workspace } = useEditorServices();
+  const { openFromDrop } = useFileOpener();
+  const close = useActions().find((action) => action.id === "close");
   const status = useDocument((state) => state.status);
   const documentError = useDocument((state) => state.error);
   const fileName = useDocument((state) => state.fileName);
@@ -51,24 +63,9 @@ export function EditorApp() {
   const { panel } = useViewSearch();
   const paletteOpen = hasTabs && panel === "search";
   const modalOpen = status === "needsPassword" || status === "failed" || fileError !== null || leaving || paletteOpen;
-  const editable = status === "clean" || status === "dirty";
   const dragging = useWindowFileDrop(openFromDrop, !modalOpen);
 
-  useShortcuts(
-    [
-      [{ key: "o", mod: true }, () => void openFromPicker()],
-      [{ key: "z", mod: true }, () => editable && actions.undo()],
-      [{ key: "z", mod: true, shift: true }, () => editable && actions.redo()],
-      [{ key: "y", mod: true }, () => editable && actions.redo()],
-      // Without saving in place (Firefox, Safari) Save downloads a copy, like the Download button.
-      [
-        { key: "s", mod: true },
-        () => (files.canSaveInPlace ? status === "dirty" && void actions.save() : editable && void actions.saveAs()),
-      ],
-      [{ key: "s", mod: true, shift: true }, () => editable && void actions.saveAs()],
-    ],
-    !modalOpen,
-  );
+  useActionKeys({ modalOpen, narrow, dragging, hasTabs });
 
   // Toast actions and annotation selection belong to the document they were shown for.
   useEffect(() => {
@@ -99,12 +96,12 @@ export function EditorApp() {
   return (
     <>
       {hasTabs && (showViewer || status === "needsPassword" || status === "failed") ? (
-        <ViewerScreen narrow={narrow} dragging={dragging} keysEnabled={!modalOpen} />
+        <ViewerScreen narrow={narrow} dragging={dragging} />
       ) : (
         <StartScreen dragging={dragging} />
       )}
       {status === "needsPassword" && <PasswordDialog />}
-      {failedKind && <OpenErrorDialog kind={failedKind} fileName={fileName} onClose={() => actions.closeTab()} />}
+      {failedKind && <OpenErrorDialog kind={failedKind} fileName={fileName} onClose={() => close?.run()} />}
       {fileError && fileError.kind !== "password-required" && fileError.kind !== "wrong-password" && (
         <OpenErrorDialog kind={fileError.kind} fileName={fileError.fileName} onClose={() => clearFileError(null)} />
       )}

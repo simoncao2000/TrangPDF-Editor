@@ -1,6 +1,7 @@
 import { ChevronRight, Palette } from "lucide-react";
 import { useDocument } from "../../../editor/hooks";
-import { useCommands, type Command } from "../../../editor/use-commands";
+import { useActions } from "../../../actions/use-actions";
+import { type Action } from "../../../actions/action";
 import { useOpenPanel } from "../../../routing/hooks";
 import { Sheet } from "../../primitives/Sheet";
 
@@ -12,7 +13,7 @@ const FILE_ACTIONS = ["export-pages", "import-pages"];
  */
 export function MoreSheet() {
   const fileName = useDocument((state) => state.fileName);
-  const commands = useCommands();
+  const commands = useActions();
   const { closePanel } = useOpenPanel();
   const fileActions = FILE_ACTIONS.map((id) => commands.find((command) => command.id === id));
   const saveAs =
@@ -49,7 +50,7 @@ export function MoreSheet() {
 }
 
 interface MoreActionProps {
-  readonly command: Command;
+  readonly command: Action;
   readonly label?: string;
   onClose(after?: () => void): void;
 }

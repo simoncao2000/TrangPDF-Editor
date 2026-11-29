@@ -18,19 +18,13 @@ const PROPERTIES_WIDTH = "clamp(248px,20vw,300px)";
 /** Below this width Properties folds away first, so the page keeps its room. */
 const PROPERTIES_ROOM_QUERY = "(min-width: 1200px)";
 
-interface WorkbenchProps {
-  /** False while a dialog is open, so shortcuts do not fire behind it. */
-  readonly keysEnabled: boolean;
-}
-
 /**
  * The body of the editor (desktop and tablet), VS Code style: the Pages and Properties sidebars
  * run full height, and the document column between them has the file tabs on top and the pages
  * below, with the tool palette floating over them.
- * @param props Whether keyboard shortcuts are on.
  * @returns The workbench.
  */
-export function Workbench({ keysEnabled }: WorkbenchProps) {
+export function Workbench() {
   const status = useDocument((state) => state.status);
   const fileName = useDocument((state) => state.fileName);
   const organizing = useViewSearch().mode === "organize";
@@ -70,7 +64,7 @@ export function Workbench({ keysEnabled }: WorkbenchProps) {
               <p className="font-hand text-xl">{status === "loading" ? `Opening ${fileName}…` : ""}</p>
             </div>
           )}
-          {reading && <ToolPalette area={area} keysEnabled={keysEnabled} />}
+          {reading && <ToolPalette area={area} />}
         </div>
       </div>
       {showProperties && <Inspector />}
