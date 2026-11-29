@@ -6,7 +6,7 @@
 
 **A calm, private PDF editor that runs entirely on your device.**
 
-Read, organise, merge and save PDFs in the browser. No uploads, no account, no server.
+Read, organise, mark up, fill, sign and edit the text of PDFs in the browser. No uploads, no account, no server.
 
 ![Bun](https://img.shields.io/badge/Bun-workspaces-f9f1e1?logo=bun&logoColor=black)
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
@@ -20,18 +20,15 @@ Read, organise, merge and save PDFs in the browser. No uploads, no account, no s
 <br />
 
 <p align="center">
-  <img src=".github/assets/design-viewer-wide-light.png" alt="TrangPDF reading a document in the light theme" width="49%" />
-  <img src=".github/assets/design-viewer-wide-dark.png" alt="TrangPDF reading a document in the dark theme" width="49%" />
+  <img src=".github/assets/app-viewer-wide-light.png" alt="TrangPDF reading a document in the light theme" width="49%" />
+  <img src=".github/assets/app-comments-wide-dark.png" alt="A highlight with its comment thread in the dark theme" width="49%" />
 </p>
-
-> [!NOTE]
-> The screens in this README are from the approved design. They will be replaced with screenshots of the app once the web platform is finished.
 
 ## Contents
 
 - [Why TrangPDF](#why-trangpdf)
 - [Features](#features)
-- [Design](#design)
+- [Screenshots](#screenshots)
 - [Tech stack](#tech-stack)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
@@ -52,82 +49,90 @@ Most PDF tools ask you to upload a file before you can rotate a page. TrangPDF d
 
 ### Viewer
 
-- Open by picker, drag and drop anywhere on the window, or from the recent files list.
-- Smooth, virtualised scrolling that stays fast on documents with hundreds of pages.
+- Open by picker, drag and drop anywhere on the window, or from the recent files list. Several files open in tabs.
+- Smooth, virtualised scrolling that stays fast on very large documents: page 1 of a 1,000-page file appears in about 0.2 s.
 - Crisp rendering at any zoom: fit width, fit page, or 50% to 400% presets, sharp on high-density screens.
-- Pinch to zoom the page on touch screens, trackpad pinch or `Ctrl/⌘` + scroll on desktop, and double-tap to switch between fit width and 200% on phones. The interface never scales with it.
-- Page thumbnails, a page jump control, and the current page kept in view as you zoom.
+- Pinch to zoom on touch screens, trackpad pinch or `Ctrl/⌘` + scroll on desktop, and double-tap on phones. Only the page scales, never the interface.
+- A command palette (`Ctrl/⌘ K`) to search the text, run any command, jump to a page or switch files.
 - Password-protected files open after you enter the password, and stay encrypted when saved.
 - Clear messages for damaged files, files that are not PDFs, and files over 500 MB.
 
-### Page tools
+### Edit text
 
-- An organise view with a grid of every page.
-- Click to select, click again to unselect, `Ctrl/⌘ A` to select all.
-- Drag pages to reorder them, by mouse, touch or keyboard.
-- Rotate, delete and extract selected pages.
-- Insert pages from another PDF at any position to merge files.
+- Click a line of the PDF's own text to change it, with the caret where you clicked. The edit is written back as real PDF text, not a box on top.
+- Bold, italic, underline, size, colour and font on selected words. Fonts come from the PDF, a bundled set, your device or a font file you add.
+- When the PDF's font lacks a letter, the closest matching font takes over at its natural width, so text never looks squashed.
+- Add new text anywhere: double-click empty paper. Move a line or text box by dragging its dashed frame while you edit it.
+
+### Mark up and comment
+
+- Select text and choose Copy, Highlight or Comment. Underline, strikethrough and squiggly too.
+- Sticky notes, freehand drawing, rectangles, ellipses, lines and arrows, each with colour, opacity and width.
+- Every mark can hold a comment thread with replies, in bold, italic, underline and colour. The Comments panel groups them by page.
+
+### Fill and sign
+
+- Fill text fields, checkboxes, lists and choices in place. The Fields tab tracks what's done and checks required fields before export.
+- Draw or type a signature, keep it on the device, and drag it onto the page where it belongs.
+- Insert images, and flatten everything into the page when you export a copy to send.
+
+### Pages
+
+- An organise view with a grid of every page: select, reorder by drag or keyboard, rotate, delete, extract and insert pages from another PDF.
+- The same tools in the page rail: drag thumbnails to reorder, right-click for **Move to** and **Delete**, and an **Add pages** tile at the end.
 - Undo and redo for every change, with an Undo button on each confirmation.
 
 ### Saving
 
 - **Save** writes back to the same file where the browser allows it (File System Access API).
 - **Save as** picks a new name and location, with a download fallback in every other browser.
+- **Export a copy** of all, the current or selected pages, optionally flattened.
 - A prompt before closing a document or the tab while there are unsaved changes.
 
 ### Everywhere
 
 - Light and dark themes that follow the system, or can be set by hand.
-- A wide layout for desktop and a narrow layout for phones.
+- A wide layout for desktop and a phone layout with a floating tool bar, tool cards that fold out of the way, and bottom tabs.
 - Keyboard access and visible focus throughout.
 
-## Design
+## Screenshots
 
 The interface is a "sketchbook": quiet neutral surfaces, a single hand-lettered typeface, and paper that looks like paper.
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/assets/design-start-wide-light.png" alt="Start screen with a drop zone and recent files" /></td>
-    <td width="50%"><img src=".github/assets/design-start-wide-dark.png" alt="Start screen in the dark theme" /></td>
+    <td width="50%"><img src=".github/assets/app-edit-text-wide-dark.png" alt="Editing a line of the PDF's text with the format bar" /></td>
+    <td width="50%"><img src=".github/assets/app-form-signed-wide-light.png" alt="A form filled in and signed, with the Fields panel" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Edit text</b>: the PDF's own words, with fonts and styles</sub></td>
+    <td align="center"><sub><b>Fill and sign</b>: drag your signature onto the page</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/app-organize-wide-light.png" alt="Organise view with two pages selected" /></td>
+    <td><img src=".github/assets/app-rail-menu-wide-dark.png" alt="The page rail's right-click menu with Move to and Delete" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Organise</b>: select, reorder, rotate, extract</sub></td>
+    <td align="center"><sub><b>Page rail</b>: move, delete or add pages without leaving the page</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/app-start-wide-light.png" alt="Start screen with a drop zone" /></td>
+    <td><img src=".github/assets/app-viewer-wide-dark.png" alt="Reading in the dark theme" /></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Start</b>: drop a file or pick a recent one</sub></td>
-    <td align="center"><sub><b>Start</b>, dark theme</sub></td>
-  </tr>
-  <tr>
-    <td><img src=".github/assets/design-pages-selected-wide-light.png" alt="Organise view with two pages selected" /></td>
-    <td><img src=".github/assets/design-pages-selected-wide-dark.png" alt="Organise view in the dark theme" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Organise</b>: select, rotate, extract, delete</sub></td>
-    <td align="center"><sub><b>Organise</b>, dark theme</sub></td>
-  </tr>
-  <tr>
-    <td><img src=".github/assets/design-selected-text-wide-light.png" alt="Highlighting a text selection" /></td>
-    <td><img src=".github/assets/design-signature-placed-wide-light.png" alt="A form filled in and signed" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Annotate</b>: highlight from a text selection</sub></td>
-    <td align="center"><sub><b>Fill and sign</b></sub></td>
-  </tr>
-  <tr>
-    <td><img src=".github/assets/design-form-fields-wide-dark.png" alt="Form fields panel" /></td>
-    <td><img src=".github/assets/design-comments-wide-dark.png" alt="Adding a comment" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Forms</b></sub></td>
-    <td align="center"><sub><b>Comments</b></sub></td>
+    <td align="center"><sub><b>Dark theme</b></sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src=".github/assets/design-viewer-narrow-light.png" alt="Reading on a phone" width="30%" />
-  &nbsp;
-  <img src=".github/assets/design-pages-narrow-light.png" alt="Organising pages on a phone" width="30%" />
-  &nbsp;
-  <img src=".github/assets/design-signature-pad-narrow-dark.png" alt="Drawing a signature on a phone" width="30%" />
+  <img src=".github/assets/app-viewer-narrow-light.png" alt="Reading on a phone" width="24%" />
+  <img src=".github/assets/app-tools-narrow-light.png" alt="The phone tool bar's + menu" width="24%" />
+  <img src=".github/assets/app-tool-card-narrow-dark.png" alt="The Draw tool card on a phone" width="24%" />
+  <img src=".github/assets/app-organize-narrow-light.png" alt="Organising pages on a phone" width="24%" />
 </p>
-<p align="center"><sub>The narrow layout: reading, organising, and signing on a phone</sub></p>
+<p align="center"><sub>On a phone: reading, the tool menu, a tool card, and organising pages</sub></p>
 
 |              |                                                                                                                                                       |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -150,10 +155,15 @@ The interface is a "sketchbook": quiet neutral surfaces, a single hand-lettered 
 | PDF engine          | [PDFium](https://pdfium.googlesource.com/pdfium/) via [`@embedpdf/pdfium`](https://www.embedpdf.com) | Rendering, page assembly, encryption, in WebAssembly         |
 | Concurrency         | Web Worker                                                                                           | The engine never blocks the interface                        |
 | State               | [Zustand](https://zustand.docs.pmnd.rs)                                                              | A framework-free store in the core, React bindings in the UI |
+| Routing             | [TanStack Router](https://tanstack.com/router)                                                       | Mode, page, zoom and panel in the URL, with back and forward |
+| Text editing        | [Lexical](https://lexical.dev)                                                                       | The typing surface; saved output is always PDF text objects  |
+| Fonts               | [harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs) and wawoff2                                     | Subset and embed only the letters a document uses            |
 | Drag and drop       | [dnd-kit](https://dndkit.com)                                                                        | Accessible sorting by mouse, touch and keyboard              |
 | Icons               | [lucide-react](https://lucide.dev)                                                                   | Consistent, tree-shaken SVG icons                            |
 | Font                | [Playpen Sans](https://fontsource.org/fonts/playpen-sans) via Fontsource                             | Self-hosted, no font CDN                                     |
 | Tests               | `bun test` + [fast-check](https://fast-check.dev)                                                    | Unit tests and property-based tests                          |
+| End to end          | [Playwright](https://playwright.dev)                                                                 | Real flows on desktop Chromium, Pixel and iPhone WebKit      |
+| Components          | [Storybook](https://storybook.js.org)                                                                | Every component in isolation, in both themes                 |
 | Linting             | [ESLint](https://eslint.org) with import boundaries                                                  | Keeps each layer from reaching into the wrong one            |
 
 ## Architecture
@@ -181,9 +191,11 @@ flowchart TD
 ### How it works
 
 - **Engine in a worker.** PDFium runs in a Web Worker behind a typed request and response protocol, with request ids and cancellation. The main thread only ever sees bitmaps and plain data.
-- **Commands, not mutations.** Every edit (rotate, move, delete, insert) is a command with a pure `apply` and `undo` over an immutable document. History is two stacks, and "unsaved changes" means the top of the undo stack differs from the one that was saved.
+- **Commands, not mutations.** Every edit (rotate, move, delete, insert, annotate, fill, retype) is a command with a pure `apply` and `undo` over an immutable document. History is two stacks, and "unsaved changes" means the top of the undo stack differs from the one that was saved.
 - **Rendering pipeline.** Visible pages are rendered first by a cancellable queue, results are kept in a 256 MB LRU bitmap cache, and identical requests share one render.
 - **Saving.** PDFium assembles the new file from the original bytes and any inserted documents, then the result is reopened to verify it before it is written.
+- **One list of actions.** Every named action (Save, Undo, Rotate, a tool…) is defined once with its title, icon and shortcut. The menu bar, command palette, phone sheets and keyboard all read that one list, so a shortcut label can never disagree with its key.
+- **Lazy scans.** Opening a file reads only page sizes. Annotations, form fields and search are scanned in cancellable batches when their panel first needs them.
 - **Ports and adapters.** The editor talks to a `FileAdapter` interface. The web adapter uses the File System Access API with fallbacks. Desktop and mobile adapters will plug in the same way.
 
 ### Project structure
@@ -195,17 +207,24 @@ flowchart TD
 ├── packages/
 │   ├── core/src/
 │   │   ├── document/        session, commands, history, selection
+│   │   ├── annotations/     marks and comment threads as commands
+│   │   ├── forms/           form fields and their commands
+│   │   ├── page-text/       text runs, fonts and text-edit commands
 │   │   ├── engine/          PDFium worker, protocol, client
 │   │   ├── render/          render queue, bitmap cache, page renderer
 │   │   └── geometry/        zoom and page size maths
-│   ├── platform/src/web/    File System Access adapter, recent files
+│   ├── platform/src/web/    File System Access adapter, recent files, font files
 │   ├── shared/src/          FileAdapter contract, PDF types, Result
 │   └── ui/src/
-│       ├── components/      start, viewer, organize, dialogs, primitives
-│       ├── editor/          document actions, file opening, leave guard
-│       ├── state/           viewer, toast and theme stores
+│       ├── actions/         the one list of named actions and the keyboard binder
+│       ├── components/      shell, viewer, organize, annotations, page-text, text-format,
+│       │                    comments, forms, signatures, inspector, palette, dialogs, primitives
+│       ├── editor/          services, export and insert flows, background page scans
+│       ├── routing/         URL state (TanStack Router)
+│       ├── state/           viewer, layout, tool, signature, toast and theme stores
 │       └── themes/          design tokens and Tailwind theme
-└── test-corpus/             sample PDFs: plain, encrypted, damaged, not a PDF
+├── e2e/                     Playwright flows on desktop, Pixel and iPhone
+└── test-corpus/             a PDF for every feature and awkward case, plus a generator
 ```
 
 ## Getting started
@@ -219,31 +238,37 @@ bun run dev
 
 Then open the address Vite prints, usually <http://localhost:5173>.
 
-| Script              | What it does                             |
-| ------------------- | ---------------------------------------- |
-| `bun run dev`       | Start the web app with hot reload        |
-| `bun run build`     | Build the web app for production         |
-| `bun run typecheck` | Type check every package                 |
-| `bun run lint`      | Lint, including the layer boundary rules |
-| `bun run test`      | Run unit and property tests              |
+| Script              | What it does                              |
+| ------------------- | ----------------------------------------- |
+| `bun run dev`       | Start the web app with hot reload         |
+| `bun run build`     | Build the web app for production          |
+| `bun run typecheck` | Type check every package                  |
+| `bun run lint`      | Lint, including the layer boundary rules  |
+| `bun run test`      | Run unit and property tests               |
+| `bun run e2e`       | Run the end-to-end flows in real browsers |
+| `bun story`         | Open the Storybook component catalogue    |
 
 > [!TIP]
 > Saving back to the same file needs the File System Access API (Chrome, Edge and other Chromium browsers). In other browsers, Save downloads a copy instead.
 
 ## Keyboard shortcuts
 
-| Action                             | macOS                                 | Windows and Linux          |
-| ---------------------------------- | ------------------------------------- | -------------------------- |
-| Open a file                        | `⌘ O`                                 | `Ctrl O`                   |
-| Save                               | `⌘ S`                                 | `Ctrl S`                   |
-| Save as                            | `⇧ ⌘ S`                               | `Ctrl Shift S`             |
-| Undo                               | `⌘ Z`                                 | `Ctrl Z`                   |
-| Redo                               | `⇧ ⌘ Z`                               | `Ctrl Y` or `Ctrl Shift Z` |
-| Select all pages                   | `⌘ A`                                 | `Ctrl A`                   |
-| Delete selected pages              | `Delete` or `⌫`                       | `Delete` or `Backspace`    |
-| Pick up and drop a page            | `M`, then arrows, then `M` or `Enter` | same                       |
-| Clear selection, or leave organise | `Esc`                                 | `Esc`                      |
-| Zoom the page                      | `⌘` + scroll, or pinch                | `Ctrl` + scroll, or pinch  |
+| Action                             | macOS                                                                                                                                                                              | Windows and Linux          |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Open a file                        | `⌘ O`                                                                                                                                                                              | `Ctrl O`                   |
+| Save                               | `⌘ S`                                                                                                                                                                              | `Ctrl S`                   |
+| Save as                            | `⇧ ⌘ S`                                                                                                                                                                            | `Ctrl Shift S`             |
+| Undo                               | `⌘ Z`                                                                                                                                                                              | `Ctrl Z`                   |
+| Redo                               | `⇧ ⌘ Z`                                                                                                                                                                            | `Ctrl Y` or `Ctrl Shift Z` |
+| Select all pages                   | `⌘ A`                                                                                                                                                                              | `Ctrl A`                   |
+| Delete selected pages              | `Delete` or `⌫`                                                                                                                                                                    | `Delete` or `Backspace`    |
+| Pick up and drop a page            | `M`, then arrows, then `M` or `Enter`                                                                                                                                              | same                       |
+| Clear selection, or leave organise | `Esc`                                                                                                                                                                              | `Esc`                      |
+| Zoom the page                      | `⌘` + scroll, or pinch                                                                                                                                                             | `Ctrl` + scroll, or pinch  |
+| Command palette                    | `⌘ K` or `⌘ P`                                                                                                                                                                     | `Ctrl K` or `Ctrl P`       |
+| Show or hide the page rail         | `⌘ B`                                                                                                                                                                              | `Ctrl B`                   |
+| Tools                              | `V` select, `E` edit text, `N` note, `H` highlight, `U` underline, `K` strikethrough, `D` draw, `R` rectangle, `O` ellipse, `L` line, `A` arrow, `T` add text, `I` image, `G` sign | same                       |
+| Back to the Select tool            | `Esc`                                                                                                                                                                              | `Esc`                      |
 
 ## Testing
 
@@ -257,8 +282,11 @@ Install Chromium once with `bunx playwright install chromium`, then run
 `bun run test-storybook` to check the catalog in a browser.
 
 ```bash
-bun run test
+bun run test     # unit and property tests
+bun run e2e      # end-to-end flows (install browsers once: bunx playwright install chromium webkit)
 ```
+
+- **End-to-end tests** run real flows in Chromium (desktop and Pixel 7) and WebKit (iPhone 14): editing text in four kinds of font and checking the saved file, exporting a flattened form and checking it in macOS Quick Look, opening and scrolling the 1,000-page file against time limits, phone gestures and tap-to-sign, and a long undo, redo and save session.
 
 - **Unit tests** cover commands, history, selection, zoom maths, the render queue, the bitmap cache and file validation.
 - **Property tests** with fast-check run random sequences of edits and check that undoing all of them returns the exact starting document.
@@ -295,12 +323,16 @@ bun run test
   - [x] Typed signatures
   - [x] Rich text: fonts, size, colour, bold, italic and underline on selected words, with fonts from the PDF, bundled fonts, the device and font files
   - [x] Rich comments: bold, italic, underline and colour
-  - [x] Double-click to type: on a line to edit it with the caret where you clicked, on empty paper for a new text box
-  - [x] Move a line or text box by dragging its dashed frame, in Select and Edit text
-  - [x] Signature preview that follows the pointer before you place it
+  - [x] Click a line to edit it with the caret where you clicked; double-click empty paper for a new text box
+  - [x] Move a line or text box by dragging its dashed frame while editing
+  - [x] Drag a signature from the Sign panel onto the page
   - [x] Phone tool cards that rise like the tool menus, shrink to a chip while you work and never hide the end of the page
   - [x] Pinch, double-tap and trackpad zoom on the page only
   - [x] Component catalogue in Storybook
+  - [x] Page rail tools: drag to reorder, Move to and Delete, Add pages
+  - [x] Large files open fast: whole-document scans run only when needed
+  - [x] One action list for menus, palette, phone and shortcuts
+  - [x] End-to-end tests on desktop, Pixel and iPhone
 - [ ] **Phase 4: Desktop app.** Tauri 2, open PDFs from the system, save in place, auto-updates
 - [ ] **Phase 5: Mobile app.** Capacitor, share sheet, touch gestures, bottom sheets
 - [ ] **Phase 6: Sync and paid tier.** Accounts, document sync, OCR
