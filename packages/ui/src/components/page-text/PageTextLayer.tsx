@@ -200,7 +200,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
             width={width}
             height={height}
             role={tool === "select" ? "group" : undefined}
-            aria-label={tool === "select" ? "Page text" : undefined}
+            aria-label={tool === "select" ? "Page text layer" : undefined}
             aria-description={tool === "select" ? "Click to edit, drag to select" : undefined}
             fill="transparent"
             className="pointer-events-auto cursor-text"
@@ -249,7 +249,14 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                 width={box.width + 2 * OUTLINE_GAP}
                 height={box.height + 2 * OUTLINE_GAP}
                 rx={2}
-                className={`pointer-events-auto cursor-text touch-none ${TEXT_FRAME_CLASS} stroke-paper-focus/35 transition-[fill,stroke] duration-(--duration-press) outline-none hover:fill-paper-focus/8 hover:stroke-paper-focus focus-visible:stroke-paper-focus active:cursor-grabbing ${hidden === object.id ? "invisible" : ""}`}
+                pointerEvents="visible"
+                className={[
+                  "cursor-text touch-none stroke-paper-focus/35 transition-[fill,stroke] duration-(--duration-press)",
+                  "outline-none hover:fill-paper-focus/8 hover:stroke-paper-focus focus-visible:stroke-paper-focus",
+                  "active:cursor-grabbing",
+                  TEXT_FRAME_CLASS,
+                  hidden === object.id ? "invisible" : "",
+                ].join(" ")}
                 strokeWidth={1}
                 strokeDasharray={TEXT_FRAME_DASH}
                 onDoubleClick={(event) => {

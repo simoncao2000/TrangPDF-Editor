@@ -52,18 +52,21 @@ test("switching lines opens the clicked line after the current edit commits", as
   expect(edit).toHaveBeenCalledTimes(2);
 });
 
-test("dragging an Edit text frame moves the line and undo restores its position", async () => {
+test("an Edit text frame opens at the release point on click and moves without opening on drag", async () => {
   const { session, page } = await openPage();
   const from = { x: 100, y: 708 };
   const object = (await session.textObjectAt(page, from))!;
   const frame: PageFrame = { cropBox: { x: 0, y: 0, width: 612, height: 792 }, zoom: 1, rotation: 0 };
   const box = pdfRectToScreen(object.bounds, frame);
   const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const open = mock();
   let drag!: TextDrag;
   /** @returns An empty render that initializes the pointer handlers. */
   function Harness() {
-    drag = useTextDrag(frame, (line, dx, dy) =>
-      session.dispatch((content) => movePageText(content, page, line, { dx, dy })),
+    drag = useTextDrag(
+      frame,
+      (line, dx, dy) => session.dispatch((content) => movePageText(content, page, line, { dx, dy })),
+      open,
     );
     return null;
   }
@@ -76,10 +79,17 @@ test("dragging an Edit text frame moves the line and undo restores its position"
     currentTarget: { setPointerCapture: mock() },
     stopPropagation: mock(),
   } as unknown as PointerEvent<SVGElement>;
+  const click = { ...press, clientX: press.clientX + 1 };
+  drag.onPointerDown(press, object);
+  drag.onPointerMove(click);
+  drag.onPointerUp(click);
+  expect(open).toHaveBeenCalledWith(object, { x: click.clientX, y: click.clientY });
+  open.mockClear();
   const release = { ...press, clientY: center.y + 100 };
   drag.onPointerDown(press, object);
   drag.onPointerMove(release);
   drag.onPointerUp(release);
+  expect(open).not.toHaveBeenCalled();
   await session.settled();
   expect(await session.textObjectAt(page, from)).toBeNull();
   session.undo();
