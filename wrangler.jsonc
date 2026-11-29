@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers static assets: the web app is a static site, so there is no Worker script.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "trangpdf-editor",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./apps/web/dist",
+    // Unknown paths serve index.html so reloads and deep links reach the router.
+    "not_found_handling": "single-page-application",
+  },
+}
