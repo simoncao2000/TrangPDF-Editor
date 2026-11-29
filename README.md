@@ -253,11 +253,11 @@ Then open the address Vite prints, usually <http://localhost:5173>.
 
 ## Deploying
 
-The site is a static build served by **Cloudflare Workers static assets**, built by Cloudflare from this repository.
+The site is a static build hosted on **Cloudflare Pages**, built by Cloudflare from this repository.
 
-- `wrangler.jsonc` serves `apps/web/dist` and falls back to `index.html` for app routes.
+- Pages project settings: build command `bun run build`, build output directory `apps/web/dist`, root directory `/`, production branch `main`. Every other branch and pull request gets its own preview URL.
 - `apps/web/public/_headers` sets the security policy (strict CSP, HSTS, no referrer, permissions lockdown) and caching.
-- In the Cloudflare project, set the build command to `bun run build` and the deploy command to `npx wrangler deploy`. Pushes to `main` deploy production; other branches get preview versions.
+- There is no `404.html`, so Pages serves `index.html` for app routes (single-page fallback) and reloads land in the app.
 - GitHub Actions (`.github/workflows/ci.yml`) checks every pull request and push to `main`: type check, lint, format, tests, build, then the end-to-end suite in Chromium and WebKit against the production build with its real headers.
 
 Run `bun run preview:prod` to build and serve the app at `http://localhost:5199` with the production headers.
