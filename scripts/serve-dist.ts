@@ -27,7 +27,7 @@ Bun.serve({
   hostname: "localhost",
   port: Number(process.env.PORT ?? 5199),
   /**
-   * Serve existing assets, falling back to index.html like Workers' single-page-application mode.
+   * Serve existing assets, falling back to index.html like Cloudflare Pages' single-page fallback.
    * @param request Incoming browser request.
    * @returns Static response with all matching `_headers` rules.
    */
