@@ -53,13 +53,16 @@ function line(
 
 const RESUME: readonly PageTextObject[] = [
   line("name", "Jane Doe", [50, 330, 120], { size: 24, style: BOLD }),
-  line("role", "Senior Engineer, Acme", [50, 296, 140], { size: 10, style: BOLD }),
+  line("role", "Senior Engineer", [50, 296, 90], { size: 10, style: BOLD }),
+  line("co", ", Acme", [144, 296, 40]),
   line("date", "2020 – 2024", [480, 296, 70], { size: 10, style: BOLD }),
-  line("b1", "• Led a team of five", [50, 282, 200]),
-  line("b2a", "• Shipped the editor to a million users across", [50, 268, 500]),
-  line("b2b", "every platform", [62, 254, 80]),
-  line("d1", "I build tools that make documents easy to change and", [50, 228, 498]),
-  line("d2", "keep their layout intact while people edit them in the", [50, 214, 500]),
+  line("m1", "•", [62, 282, 4]),
+  line("b1", "Led a team of five", [72, 282, 200]),
+  line("m2", "•", [62, 268, 4]),
+  line("b2a", "Shipped the editor to a million users across", [72, 268, 478]),
+  line("b2b", "every platform", [72, 254, 80]),
+  line("d1", "I build tools that make documents easy to change and", [50, 224, 498]),
+  line("d2", "keep their layout intact while people edit them in the", [50, 212, 500]),
   line("d3", "browser.", [50, 200, 40]),
 ];
 

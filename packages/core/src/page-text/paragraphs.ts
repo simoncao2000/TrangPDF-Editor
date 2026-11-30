@@ -1,222 +1,172 @@
 /**
- * Groups the page's text lines into paragraphs: blocks of lines that read as one piece of writing
- * (a wrapped description, a wrapped bullet) and should be framed and, later, edited together.
+ * Groups the page's text into paragraphs: blocks of visual lines that read as one piece of writing (a wrapped
+ * description, a list of bullets, a stack of labelled lines) and are framed and edited together. Text fragments are
+ * first merged into visual lines (see {@link buildVisualLines}), then lines are stacked into blocks.
  */
 import type { PdfPoint, PdfRect } from "@pdf-editor/shared";
 import type { PageTextObject } from "./page-text";
+import {
+  buildVisualLines,
+  DEFAULT_LINE_MERGE_OPTIONS,
+  type LineMergeOptions,
+  type VisualLine,
+} from "./text-lines-merge";
+
+/** One visual line of a paragraph. */
+export interface PageTextParagraphLine {
+  /** The line's fragment ids, left to right. */
+  readonly lineIds: readonly string[];
+  /** The union of the fragments' bounds, in PDF space. */
+  readonly bounds: PdfRect;
+  /** True when the text breaks here for good; false when the line only wraps into the next. */
+  readonly hardBreakAfter: boolean;
+  /** The fragment holding this line's list marker, when it starts a list item. */
+  readonly marker?: { readonly lineId: string };
+}
 
 /** A block of consecutive lines read as one paragraph. */
 export interface PageTextParagraph {
-  /** Stable while the first line keeps its id. */
+  /** Stable while the first fragment keeps its id. */
   readonly id: string;
-  /** The lines, top to bottom. */
+  /** Every fragment of every line, in reading order. */
   readonly lineIds: readonly string[];
   /** The union of the lines' bounds, in PDF space. */
   readonly bounds: PdfRect;
+  /** The visual lines, top to bottom. */
+  readonly lines: readonly PageTextParagraphLine[];
 }
 
-/** Tunable tolerances; all distances are in ems (the lines' font size) unless noted. */
-export interface ParagraphOptions {
-  /** Font sizes closer than this (points) count as the same size. */
-  readonly sizeTolerance: number;
-  /** How far a line's left edge may sit from the previous line's left edge. */
+/** Tunable tolerances; distances are in ems (the lines' font size) unless noted. */
+export interface ParagraphOptions extends LineMergeOptions {
+  /** Lines whose font sizes differ by more than this ratio (larger over smaller) never join. */
+  readonly sizeRatio: number;
+  /** How far a line's left edge may sit from the previous line's left edge, or from a bullet's marker. */
   readonly leftTolerance: number;
-  /** How far a hanging-indent continuation may sit right of its bullet line's left edge. */
+  /** How far a hanging-indent continuation may sit right of its bullet's marker. */
   readonly hangingIndent: number;
   /** The largest baseline gap, as a multiple of the previous line's height. */
   readonly maxGapOfHeight: number;
   /** The smallest baseline gap; closer lines share a baseline and are separate blocks. */
   readonly minGap: number;
-  /** A line is full when its right edge is within this share of the column width from the column's edge. */
+  /** A line is full when its right edge is within this share of the block width from the block's right. */
   readonly fullShare: number;
 }
 
 export const DEFAULT_PARAGRAPH_OPTIONS: ParagraphOptions = {
-  sizeTolerance: 0.5,
+  ...DEFAULT_LINE_MERGE_OPTIONS,
+  sizeRatio: 1.15,
   leftTolerance: 1,
   hangingIndent: 3,
-  maxGapOfHeight: 1.4,
+  maxGapOfHeight: 1.6,
   minGap: 0.5,
   fullShare: 0.15,
 };
 
-/** Share of the font size between a line's baseline and the bottom of its bounds, when unknown. */
-const DESCENT_RATIO = 0.2;
-/** Text taller than wide and this many ems tall reads sideways or upside down. */
-const ROTATED_MIN_HEIGHT_EM = 2;
-/** Runs whose baselines differ by more than this many ems sit on a slanted line. */
-const SLANT_EM = 0.25;
-/** A marker glyph, or a dash, star or number that is followed by a space, starts a list item. */
-const MARKER = /^\s*(?:[•◦▪‣∙·]|(?:[*–—-]|\d{1,3}[.)])(?=\s))/;
-
-/** A line with the measurements the grouping compares. */
-interface Measured {
-  readonly object: PageTextObject;
-  readonly baseline: number;
-  readonly left: number;
-  readonly right: number;
-  readonly bullet: boolean;
-  readonly boldLabel: boolean;
-  readonly rotated: boolean;
-  /** Index of the column the line sits in, left to right. */
-  readonly column: number;
-  /** Right edge of that column. */
-  readonly columnRight: number;
-  readonly columnLeft: number;
-}
+/** A hanging continuation must sit at least this many ems right of its marker. */
+const HANGING_MIN_EM = 0.3;
 
 /** A paragraph being built. */
 interface Open {
-  readonly lines: Measured[];
+  readonly lines: VisualLine[];
+  /** Left edge of the latest list marker in the block. */
+  markerLeft?: number;
 }
 
 /**
- * Whether the line is drawn sideways, upside down or slanted.
- * @param object The line.
- * @returns True when its text does not run left to right on a level baseline.
- */
-function isRotated(object: PageTextObject): boolean {
-  const { bounds, fontSize } = object;
-  if (bounds.height > bounds.width && bounds.height > ROTATED_MIN_HEIGHT_EM * fontSize && object.text.length > 1) {
-    return true;
-  }
-  const ys = (object.runs ?? []).flatMap((run) => (run.baseline ? [run.baseline.y] : []));
-  return ys.length > 1 && Math.max(...ys) - Math.min(...ys) > SLANT_EM * fontSize;
-}
-
-/**
- * Finds the baseline of a line.
- * @param object The line.
- * @returns The baseline height in PDF space.
- */
-function baselineOf(object: PageTextObject): number {
-  return object.runs?.[0]?.baseline?.y ?? object.bounds.y + DESCENT_RATIO * object.fontSize;
-}
-
-/**
- * Finds the columns of the page: runs of lines whose horizontal extents overlap.
- * @param lines The upright lines.
- * @returns For each line id, its column's index and left and right edges.
- */
-function columnsOf(lines: readonly PageTextObject[]) {
-  const byLeft = [...lines].sort((a, b) => a.bounds.x - b.bounds.x);
-  const found = new Map<string, { column: number; left: number; right: number }>();
-  let members: PageTextObject[] = [];
-  let right = -Infinity;
-  let column = -1;
-  /** @returns Nothing; records the finished column's edges. */
-  const close = () => {
-    const left = Math.min(...members.map((line) => line.bounds.x));
-    for (const line of members) found.set(line.id, { column, left, right });
-  };
-  for (const line of byLeft) {
-    if (line.bounds.x >= right) {
-      if (members.length) close();
-      members = [];
-      column++;
-      right = -Infinity;
-    }
-    members.push(line);
-    right = Math.max(right, line.bounds.x + line.bounds.width);
-  }
-  if (members.length) close();
-  return found;
-}
-
-/**
- * Measures a line.
- * @param object The line.
- * @param edges Its column's index and edges.
- * @returns The line with what the grouping compares.
- */
-function measure(object: PageTextObject, edges: { column: number; left: number; right: number }): Measured {
-  const first = object.runs?.[0];
-  return {
-    object,
-    baseline: baselineOf(object),
-    left: object.bounds.x,
-    right: object.bounds.x + object.bounds.width,
-    bullet: MARKER.test(object.text),
-    boldLabel: first !== undefined && first.bold && !object.style.bold,
-    rotated: isRotated(object),
-    column: edges.column,
-    columnLeft: edges.left,
-    columnRight: edges.right,
-  };
-}
-
-/**
- * Whether two lines are set in the same face, size and colour.
- * @param a The first line.
- * @param b The second line.
+ * Whether a plain line hangs under the block's latest bullet or lines up with the previous line.
+ * @param open The block so far.
+ * @param b The candidate plain line.
  * @param options The tolerances.
- * @returns True when they look alike.
+ * @returns True when b continues the bullet's text.
  */
-function sameLook(a: PageTextObject, b: PageTextObject, options: ParagraphOptions): boolean {
-  return (
-    Math.abs(a.fontSize - b.fontSize) <= options.sizeTolerance &&
-    a.color.r === b.color.r &&
-    a.color.g === b.color.g &&
-    a.color.b === b.color.b &&
-    a.style.family === b.style.family &&
-    a.style.bold === b.style.bold &&
-    a.style.italic === b.style.italic
-  );
+function continuesBullet(open: Open, b: VisualLine, options: ParagraphOptions): boolean {
+  const a = open.lines.at(-1)!;
+  const em = Math.max(a.em, b.em);
+  const indent = b.left - open.markerLeft!;
+  if (indent > HANGING_MIN_EM * em && indent <= options.hangingIndent * em) return true;
+  return !a.bullet && Math.abs(b.left - a.left) <= options.leftTolerance * em;
 }
 
 /**
- * Whether the line b continues the paragraph that ends with line a.
- * @param open The paragraph so far.
+ * Whether the line b continues the block that ends with the last line of `open`.
+ * @param open The block so far.
  * @param b The candidate next line.
  * @param options The tolerances.
- * @returns True when b reads as the next line of the paragraph.
+ * @returns True when b reads as the next line of the block.
  */
-function continues(open: Open, b: Measured, options: ParagraphOptions): boolean {
+function continues(open: Open, b: VisualLine, options: ParagraphOptions): boolean {
   const a = open.lines.at(-1)!;
-  const first = open.lines[0]!;
-  const em = a.object.fontSize;
+  const em = Math.max(a.em, b.em);
+  if (a.rotated || b.rotated || a.column !== b.column || a.caps !== b.caps) return false;
+  if (em / Math.min(a.em, b.em) > options.sizeRatio) return false;
   const gap = a.baseline - b.baseline;
-  const labelList = a.boldLabel && b.boldLabel;
-  if (a.rotated || b.rotated || b.bullet || (b.boldLabel && !labelList) || a.column !== b.column) return false;
-  if (!sameLook(a.object, b.object, options)) return false;
-  if (gap < options.minGap * em || gap > options.maxGapOfHeight * a.object.bounds.height) return false;
-  const hanging =
-    open.lines.length === 1 && first.bullet && b.left > first.left && b.left - first.left <= options.hangingIndent * em;
-  if (!hanging && Math.abs(b.left - a.left) > options.leftTolerance * em) return false;
-  if (labelList) return true;
-  return a.right >= a.columnRight - options.fullShare * (a.columnRight - a.columnLeft);
+  if (gap < options.minGap * em || gap > options.maxGapOfHeight * a.height) return false;
+  if (b.bullet) {
+    return open.markerLeft !== undefined && Math.abs(b.left - open.markerLeft) <= options.leftTolerance * em;
+  }
+  if (open.markerLeft !== undefined) return continuesBullet(open, b, options);
+  return Math.abs(b.left - a.left) <= options.leftTolerance * em;
 }
 
 /**
- * Builds the paragraph record for a run of lines.
- * @param lines The measured lines, top to bottom.
+ * Whether the line breaks for good before the next one.
+ * @param line The line.
+ * @param next The next line of the block, if any.
+ * @param block The block's left and right edges.
+ * @param options The tolerances.
+ * @returns False only when the text wraps from this line into the next.
+ */
+function hardBreakAfter(
+  line: VisualLine,
+  next: VisualLine | undefined,
+  block: { readonly left: number; readonly right: number },
+  options: ParagraphOptions,
+): boolean {
+  if (!next || next.bullet || next.labelled) return true;
+  const em = Math.max(line.em, next.em);
+  const hanging = line.bullet && next.left > line.left;
+  if (!hanging && Math.abs(next.left - line.left) > options.leftTolerance * em) return true;
+  return line.right < block.right - options.fullShare * (block.right - block.left);
+}
+
+/**
+ * Builds the paragraph record for a block of lines.
+ * @param lines The block's lines, top to bottom.
+ * @param options The tolerances.
  * @returns The paragraph.
  */
-function toParagraph(lines: readonly Measured[]): PageTextParagraph {
-  const left = Math.min(...lines.map((line) => line.object.bounds.x));
-  const bottom = Math.min(...lines.map((line) => line.object.bounds.y));
-  const top = Math.max(...lines.map((line) => line.object.bounds.y + line.object.bounds.height));
+function toParagraph(lines: readonly VisualLine[], options: ParagraphOptions): PageTextParagraph {
+  const left = Math.min(...lines.map((line) => line.left));
   const right = Math.max(...lines.map((line) => line.right));
+  const bottom = Math.min(...lines.map((line) => line.bottom));
+  const top = Math.max(...lines.map((line) => line.top));
+  const rows = lines.map((line, index) => ({
+    lineIds: line.fragments.map((fragment) => fragment.id),
+    bounds: { x: line.left, y: line.bottom, width: line.right - line.left, height: line.top - line.bottom },
+    hardBreakAfter: hardBreakAfter(line, lines[index + 1], { left, right }, options),
+    ...(line.markerId === undefined ? {} : { marker: { lineId: line.markerId } }),
+  }));
   return {
-    id: `para:${lines[0]!.object.id}`,
-    lineIds: lines.map((line) => line.object.id),
+    id: `para:${lines[0]!.fragments[0]!.id}`,
+    lineIds: rows.flatMap((row) => row.lineIds),
     bounds: { x: left, y: bottom, width: right - left, height: top - bottom },
+    lines: rows,
   };
 }
 
 /**
- * Sweeps the lines top to bottom, attaching each to the open paragraph it continues.
- * @param lines The measured lines, sorted by baseline (highest first) then left edge.
+ * Sweeps the lines top to bottom, attaching each to the open block it continues.
+ * @param lines The visual lines, sorted by baseline (highest first) then left edge.
  * @param options The tolerances.
- * @returns Every paragraph's lines, in the order they were opened.
+ * @returns Every block's lines, in the order the blocks were opened.
  */
-function sweep(lines: readonly Measured[], options: ParagraphOptions): Measured[][] {
+function sweep(lines: readonly VisualLine[], options: ParagraphOptions): VisualLine[][] {
   const all: Open[] = [];
   let window: Open[] = [];
   for (const line of lines) {
     window = window.filter((open) => {
       const last = open.lines.at(-1)!;
-      return last.baseline - line.baseline <= options.maxGapOfHeight * last.object.bounds.height;
+      return last.baseline - line.baseline <= options.maxGapOfHeight * last.height;
     });
     const target = window
       .filter((open) => continues(open, line, options))
@@ -224,35 +174,31 @@ function sweep(lines: readonly Measured[], options: ParagraphOptions): Measured[
         (best, open) => (!best || open.lines.at(-1)!.baseline < best.lines.at(-1)!.baseline ? open : best),
         undefined,
       );
-    if (target) {
-      target.lines.push(line);
-      continue;
+    const open = target ?? { lines: [] };
+    open.lines.push(line);
+    if (line.bullet) open.markerLeft = line.left;
+    if (!target) {
+      all.push(open);
+      window.push(open);
     }
-    const fresh: Open = { lines: [line] };
-    all.push(fresh);
-    window.push(fresh);
   }
   return all.map((open) => open.lines);
 }
 
 /**
- * Groups a page's lines into paragraphs, in reading order: columns left to right, then top to bottom.
- * Runs in O(n log n): a sort and one sweep that only compares against paragraphs within a line gap.
- * @param lines The page's text lines.
+ * Groups a page's text fragments into paragraphs, in reading order: columns left to right, then top to bottom.
+ * Runs in O(n log n): sorts, then one sweep that only compares against blocks within a line gap.
+ * @param lines The page's text fragments (the engine's text objects).
  * @param options Tolerances; defaults to {@link DEFAULT_PARAGRAPH_OPTIONS}.
- * @returns One paragraph per block; every line is in exactly one.
+ * @returns One paragraph per block; every fragment is in exactly one.
  */
 export function groupParagraphs(
   lines: readonly PageTextObject[],
   options: ParagraphOptions = DEFAULT_PARAGRAPH_OPTIONS,
 ): readonly PageTextParagraph[] {
-  const columns = columnsOf(lines);
-  const measured = lines
-    .map((line) => measure(line, columns.get(line.id)!))
-    .sort((a, b) => b.baseline - a.baseline || a.left - b.left);
-  return sweep(measured, options)
+  return sweep(buildVisualLines(lines, options), options)
     .sort((a, b) => a[0]!.column - b[0]!.column || b[0]!.baseline - a[0]!.baseline)
-    .map(toParagraph);
+    .map((block) => toParagraph(block, options));
 }
 
 /**

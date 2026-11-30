@@ -19,9 +19,9 @@ interface Spec {
 }
 
 /**
- * Builds a line the way the engine reports it.
- * @param spec Where and how the line is set.
- * @returns The line.
+ * Builds a text fragment the way the engine reports it.
+ * @param spec Where and how the fragment is set.
+ * @returns The fragment.
  */
 function line(spec: Spec): PageTextObject {
   const size = spec.size ?? 10;
@@ -48,47 +48,101 @@ function line(spec: Spec): PageTextObject {
 
 const ids = (lines: readonly PageTextObject[]) => groupParagraphs(lines).map((p) => p.lineIds);
 
+/** A LaTeX-like résumé: every font switch, separator and bullet glyph is its own text object. */
+function resumePage(): PageTextObject[] {
+  const b = (id: string, text: string, at: readonly [number, number, number], style = REGULAR) =>
+    line({ id, text, x: at[0], baseline: at[1], width: at[2], style });
+  return [
+    line({ id: "name", text: "Simon Cao", x: 230, baseline: 780, width: 150, size: 24, style: BOLD }),
+    b("c1", "715-555-0100", [150, 755, 70]),
+    b("c2", "|", [226, 755, 4]),
+    b("c3", "me@example.com", [236, 755, 80]),
+    b("c4", "|", [322, 755, 4]),
+    b("c5", "linkedin.com/in/me", [332, 755, 90]),
+    line({ id: "edu", text: "EDUCATION", x: 50, baseline: 725, width: 70, size: 12, style: BOLD }),
+    b("e1", "University of Somewhere", [50, 708, 150], BOLD),
+    b("e1d", "Sep 2022", [480, 708, 60]),
+    b("e2", "Bachelor of Science", [50, 696, 110]),
+    b("e3", "Vancouver, BC", [50, 684, 80]),
+    b("e3d", "Apr 2026", [480, 684, 60]),
+    b("e4", "Diploma in Computing", [50, 672, 120]),
+    line({ id: "exp", text: "EXPERIENCE", x: 50, baseline: 640, width: 80, size: 12, style: BOLD }),
+    b("t1", "Software Development Intern", [50, 622, 170], BOLD),
+    b("t1d", "May 2026", [480, 622, 60]),
+    b("t2a", "ShyftFi LLC (Remote)", [50, 610, 100]),
+    b("t2b", "Python, Odoo, AWS, Jira", [156, 610, 120]),
+    b("m1", "•", [62, 592, 4]),
+    b("x1", "Built the invoicing pipeline", [72, 592, 200]),
+    b("m2", "•", [62, 580, 4]),
+    b("x2a", "Shipped the editor to a million users across", [72, 580, 470]),
+    b("x2b", "every platform", [72, 568, 100]),
+    b("m3", "•", [62, 556, 4]),
+    b("x3", "Cut load time by half", [72, 556, 200]),
+    b("m4", "•", [62, 544, 4]),
+    b("x4", "Wrote the test suite", [72, 544, 150]),
+    b("v1", "President", [50, 520, 50], BOLD),
+    b("v2", ", Habitat for Humanity", [104, 520, 110]),
+    b("v3", "|", [220, 520, 4]),
+    b("v4", "Volunteer, Food Bank", [230, 520, 110]),
+    b("v1d", "2019", [480, 520, 60]),
+    line({ id: "skills", text: "TECHNICAL SKILLS", x: 50, baseline: 490, width: 120, size: 12, style: BOLD }),
+    ...[0, 1, 2, 3, 4, 5].flatMap((i) => [
+      line({ id: `k${i}l`, text: "Label:", x: 50, baseline: 472 - 12 * i, width: 50, boldLabel: true }),
+      b(`k${i}t`, "TypeScript, Go, Rust".slice(0, 12 + 3 * i), [104, 472 - 12 * i, 90 + 15 * i]),
+    ]),
+  ];
+}
+
 describe("groupParagraphs", () => {
-  test("groups a résumé page", () => {
-    const page = [
-      line({ id: "name", text: "Jane Doe", x: 50, baseline: 780, width: 120, size: 24, style: BOLD }),
-      line({ id: "sec", text: "EXPERIENCE", x: 50, baseline: 740, width: 90, size: 13, style: BOLD }),
-      line({ id: "role", text: "Senior Engineer, Acme", x: 50, baseline: 720, width: 140, style: BOLD }),
-      line({ id: "date", text: "2020 – 2024", x: 480, baseline: 720, width: 70, style: BOLD }),
-      line({ id: "b1", text: "• Led a team of five", x: 50, baseline: 706, width: 200 }),
-      line({ id: "b2a", text: "• Shipped the editor to a million users across", x: 50, baseline: 692, width: 500 }),
-      line({ id: "b2b", text: "every platform", x: 62, baseline: 678, width: 80 }),
-      line({ id: "b3", text: "• Cut load time by half", x: 50, baseline: 664, width: 200 }),
-      line({
-        id: "d1",
-        text: "I build tools that make documents easy to change and",
-        x: 50,
-        baseline: 640,
-        width: 498,
-      }),
-      line({
-        id: "d2",
-        text: "keep their layout intact while people edit them in the",
-        x: 50,
-        baseline: 626,
-        width: 500,
-      }),
-      line({ id: "d3", text: "browser.", x: 50, baseline: 612, width: 40 }),
-      line({ id: "s1", text: "Languages: TypeScript, Go", x: 50, baseline: 580, width: 170, boldLabel: true }),
-      line({ id: "s2", text: "Tools: Bun, Vite, Playwright", x: 50, baseline: 566, width: 190, boldLabel: true }),
-      line({ id: "s3", text: "Cloud: Cloudflare", x: 50, baseline: 552, width: 120, boldLabel: true }),
-    ];
-    expect(ids(page)).toEqual([
+  test("groups a LaTeX résumé the way a word processor frames it", () => {
+    expect(ids(resumePage())).toEqual([
       ["name"],
-      ["sec"],
-      ["role"],
-      ["date"],
-      ["b1"],
-      ["b2a", "b2b"],
-      ["b3"],
-      ["d1", "d2", "d3"],
-      ["s1", "s2", "s3"],
+      ["c1", "c2", "c3", "c4", "c5"],
+      ["edu"],
+      ["e1", "e2", "e3", "e4"],
+      ["e1d"],
+      ["e3d"],
+      ["exp"],
+      ["t1", "t2a", "t2b"],
+      ["t1d"],
+      ["m1", "x1", "m2", "x2a", "x2b", "m3", "x3", "m4", "x4"],
+      ["v1", "v2", "v3", "v4"],
+      ["v1d"],
+      ["skills"],
+      ["k0l", "k0t", "k1l", "k1t", "k2l", "k2t", "k3l", "k3t", "k4l", "k4t", "k5l", "k5t"],
     ]);
+  });
+
+  test("marks hard breaks between bullet items and soft wraps inside one", () => {
+    const bullets = groupParagraphs(resumePage()).find((p) => p.id === "para:m1")!;
+    expect(bullets.lines.map((l) => l.hardBreakAfter)).toEqual([true, false, true, true, true]);
+    expect(bullets.lines.map((l) => l.marker?.lineId)).toEqual(["m1", "m2", undefined, "m3", "m4"]);
+    expect(bullets.lines[1]?.lineIds).toEqual(["m2", "x2a"]);
+  });
+
+  test("breaks between labelled lines", () => {
+    const skills = groupParagraphs(resumePage()).find((p) => p.id === "para:k0l")!;
+    expect(skills.lines.map((l) => l.hardBreakAfter)).toEqual([true, true, true, true, true, true]);
+  });
+
+  test("wraps a plain paragraph softly", () => {
+    const page = [
+      line({ id: "d1", text: "I build tools that make documents easy to change", x: 50, baseline: 640, width: 498 }),
+      line({ id: "d2", text: "keep their layout intact while people edit them", x: 50, baseline: 628, width: 500 }),
+      line({ id: "d3", text: "browser.", x: 50, baseline: 616, width: 40 }),
+    ];
+    const [paragraph, ...rest] = groupParagraphs(page);
+    expect(rest).toEqual([]);
+    expect(paragraph?.lines.map((l) => l.hardBreakAfter)).toEqual([false, false, true]);
+  });
+
+  test("keeps a heading with a rule below it apart from the body", () => {
+    const page = [
+      line({ id: "h", text: "Projects", x: 50, baseline: 700, width: 60 }),
+      line({ id: "p1", text: "First project line", x: 50, baseline: 676, width: 200 }),
+      line({ id: "p2", text: "second project line", x: 50, baseline: 664, width: 200 }),
+    ];
+    expect(ids(page)).toEqual([["h"], ["p1", "p2"]]);
   });
 
   test("keeps columns apart and reads the left column first", () => {
