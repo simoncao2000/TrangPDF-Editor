@@ -1,3 +1,6 @@
+import { SnapGuides } from "../text-format/SnapGuides";
+import { TEXT_OUTLINE_GAP } from "../text-format/snap-guides";
+import { TEXT_LINE_ATTRIBUTE } from "../text-format/FrameEdges";
 import { TEXT_FRAME_CLASS, TEXT_FRAME_DASH } from "../text-format/frame-edge";
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { commitPageDraft } from "./draft-commands";
@@ -35,7 +38,7 @@ interface PageTextLayerProps {
 }
 
 /** Space between page text and its outline in Edit text mode, in CSS pixels. */
-const OUTLINE_GAP = 2;
+const OUTLINE_GAP = TEXT_OUTLINE_GAP;
 /** Arrow keys move text this far, in screen pixels (Shift: ten times). */
 const NUDGE = 1;
 const NUDGE_FAR = 10;
@@ -78,6 +81,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
           setEditing(object);
         }
       : undefined,
+    objects,
   );
   const selectText = useSelectText(page.id, frame);
   // The page's fresh text (read after a move, as the page redraws) replaces the drag preview.
@@ -240,6 +244,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
               <rect
                 key={object.id}
                 data-annotation=""
+                {...{ [TEXT_LINE_ATTRIBUTE]: object.id }}
                 role="button"
                 tabIndex={0}
                 aria-label={`Edit text: ${object.text}`}
@@ -286,6 +291,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
       {drag.moving && (
         <DraggedText pageId={page.id} object={drag.moving.object} offset={drag.moving.offset} frame={frame} />
       )}
+      {drag.guides && <SnapGuides guides={drag.guides} />}
       {tool === "select" && <SelectedText pageId={page.id} frame={frame} width={width} height={height} />}
       {at && tool === "select" && (
         <Suspense fallback={null}>
