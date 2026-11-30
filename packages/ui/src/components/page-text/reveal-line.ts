@@ -17,6 +17,37 @@ export function revealDelta(
   return Math.min(above, 0);
 }
 
+/** A rectangle in viewport pixels. */
+export interface RectLike {
+  readonly top: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Picks the format strip among candidates: visible, starting below the line's top, and nearest to it.
+ * @param rects Bounding rectangles of every candidate strip.
+ * @param lineTop The edited line's top in viewport pixels.
+ * @returns The chosen rectangle's top, or undefined when none qualifies.
+ */
+export function pickStripTop(rects: readonly RectLike[], lineTop: number): number | undefined {
+  const tops = rects
+    .filter((rect) => rect.width > 0 && rect.height > 0 && rect.top > 0 && rect.top > lineTop)
+    .map((rect) => rect.top);
+  return tops.length ? Math.min(...tops) : undefined;
+}
+
+/**
+ * Collects rectangles of strips that are rendered and not inside an inert or hidden subtree.
+ * @returns Bounding rectangles of the live candidates.
+ */
+function liveStripRects(): RectLike[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-text-style-controls]")]
+    .filter((el) => !el.closest("[inert], [hidden], [aria-hidden='true']"))
+    .map((el) => el.getBoundingClientRect());
+}
+
 /**
  * Finds the nearest ancestor that scrolls vertically.
  * @param element The starting element.
@@ -37,9 +68,9 @@ export function scrollParentOf(element: Element): HTMLElement | null {
  */
 export function revealEditedLine(root: HTMLElement): void {
   const viewport = window.visualViewport;
-  const strip = document.querySelector("[data-text-style-controls]")?.getBoundingClientRect();
-  const bottom = Math.min(strip?.top ?? Infinity, viewport ? viewport.offsetTop + viewport.height : innerHeight);
   const line = root.getBoundingClientRect();
+  const stripTop = pickStripTop(liveStripRects(), line.top);
+  const bottom = Math.min(stripTop ?? Infinity, viewport ? viewport.offsetTop + viewport.height : innerHeight);
   const delta = revealDelta(line, { top: viewport?.offsetTop ?? 0, bottom });
   if (delta) scrollParentOf(root)?.scrollBy({ top: delta });
 }

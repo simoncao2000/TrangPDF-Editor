@@ -1,4 +1,5 @@
 import type { ComponentProps, CSSProperties } from "react";
+import { coverTransform } from "./cover-transform";
 
 interface PageTextCoverProps extends Pick<ComponentProps<"div">, "children" | "onKeyDownCapture" | "style"> {
   background: string;
@@ -10,27 +11,10 @@ interface PageTextCoverProps extends Pick<ComponentProps<"div">, "children" | "o
   rotation?: number;
 }
 
-/** Outline width and offset in CSS pixels. */
+/** Outline width in CSS pixels. */
 const OUTLINE_PX = 2;
-
-/**
- * Builds the transform that paints an inflated box at its original size.
- * @param width The on-screen box width in CSS pixels.
- * @param height The on-screen box height in CSS pixels.
- * @param inflate The layout inflation factor.
- * @param rotation Page rotation in degrees.
- * @returns A CSS transform, or undefined when nothing changes.
- */
-function coverTransform(width: number, height: number, inflate: number, rotation: number): string | undefined {
-  const parts: string[] = [];
-  if (rotation) {
-    parts.push(
-      `translate(${width / 2}px, ${height / 2}px) rotate(${rotation}deg) translate(${-width / 2}px, ${-height / 2}px)`,
-    );
-  }
-  if (inflate !== 1) parts.push(`scale(${1 / inflate})`);
-  return parts.length ? parts.join(" ") : undefined;
-}
+/** Outline offset in CSS pixels, matching the `outline-offset-1` class. */
+const OUTLINE_OFFSET_PX = 1;
 
 /**
  * Keeps the sampled paper behind the draft over the full area occupied by the original glyphs.
@@ -46,15 +30,15 @@ export function PageTextCover({
   style,
   ...content
 }: PageTextCoverProps) {
-  const inflated: CSSProperties =
-    inflate === 1 && !rotation
-      ? {}
-      : {
-          transform: coverTransform(width, height, inflate, rotation),
-          transformOrigin: rotation || inflate !== 1 ? "0 0" : undefined,
-          outlineWidth: OUTLINE_PX * inflate,
-          outlineOffset: inflate === 1 ? undefined : OUTLINE_PX * inflate,
-        };
+  const placed = coverTransform(width, height, inflate, rotation);
+  const inflated: CSSProperties = placed
+    ? {
+        transform: placed.transform,
+        transformOrigin: placed.origin,
+        outlineWidth: OUTLINE_PX * inflate,
+        outlineOffset: inflate === 1 ? undefined : OUTLINE_OFFSET_PX * inflate,
+      }
+    : {};
   return (
     <div
       {...content}
