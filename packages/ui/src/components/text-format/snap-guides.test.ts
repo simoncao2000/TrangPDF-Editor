@@ -46,3 +46,14 @@ test("the snapped result is still clamped to the page", () => {
   const result = snapMove({ ...base, delta: { x: -300, y: 900 } });
   expect(result.offset).toEqual({ x: -10, y: 280 });
 });
+
+test("keeps the block inside the page on every side", () => {
+  const free = { ...base, candidates: snapCandidates({ boxes: [], page }), threshold: 0 };
+  expect(snapMove({ ...free, delta: { x: -80, y: -500 } }).offset).toEqual({ x: -10, y: -300 });
+  expect(snapMove({ ...free, delta: { x: 900, y: 900 } }).offset).toEqual({ x: 340, y: 280 });
+});
+
+test("shifts a block already at the page edge no further", () => {
+  const edge = snapMove({ ...base, candidates: snapCandidates({ boxes: [], page }), delta: { x: -10, y: 0 } });
+  expect(edge.offset.x).toBe(-10);
+});

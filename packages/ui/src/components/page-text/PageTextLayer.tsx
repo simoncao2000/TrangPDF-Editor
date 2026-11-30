@@ -1,6 +1,6 @@
 import { SnapGuides } from "../text-format/SnapGuides";
 import { TEXT_OUTLINE_GAP } from "../text-format/snap-guides";
-import { TEXT_LINE_ATTRIBUTE } from "../text-format/FrameEdges";
+import { TEXT_BASELINE_ATTRIBUTE, TEXT_LINE_ATTRIBUTE } from "../text-format/FrameEdges";
 import { TEXT_FRAME_CLASS, TEXT_FRAME_DASH } from "../text-format/frame-edge";
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { commitPageDraft } from "./draft-commands";
@@ -24,7 +24,7 @@ import { DraggedText } from "./DraggedText";
 import { PageTextEditor } from "./PageTextEditor";
 import { SelectedText } from "./SelectedText";
 import { useSelectText } from "./use-select-text";
-import { useTextDrag } from "./use-text-drag";
+import { screenBoxOf, useTextDrag } from "./use-text-drag";
 
 const NewTextEditor = lazy(async () => ({ default: (await import("../annotations/NewTextEditor")).NewTextEditor }));
 
@@ -245,6 +245,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                 key={object.id}
                 data-annotation=""
                 {...{ [TEXT_LINE_ATTRIBUTE]: object.id }}
+                {...{ [TEXT_BASELINE_ATTRIBUTE]: screenBoxOf(object, frame).baseline }}
                 role="button"
                 tabIndex={0}
                 aria-label={`Edit text: ${object.text}`}

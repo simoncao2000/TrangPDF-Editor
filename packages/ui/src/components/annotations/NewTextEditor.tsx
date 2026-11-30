@@ -94,7 +94,7 @@ function Draft({
   revision,
   onDone,
 }: NewTextEditorProps & { readonly defaults: RunStyle }) {
-  const movement = useFrameMove();
+  const movement = useFrameMove({ inset: 0 });
   const [editor] = useLexicalComposerContext();
   const { session } = useEditorServices();
   const wide = useMediaQuery(WIDE_LAYOUT_QUERY);
