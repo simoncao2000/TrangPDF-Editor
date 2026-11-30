@@ -26,6 +26,7 @@ interface PageViewportProps {
 export function PageViewport({ narrow }: PageViewportProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const viewport = useElementSize(scrollRef);
+  const measured = viewport.width > 0 && viewport.height > 0;
   const [scrollTop, setScrollTop] = useState(0);
   const { zoomMode, currentPage, scrollRequest, reportZoom, reportCurrentPage } = useViewer();
   const spacing = useMemo(() => (narrow ? { gap: 12, padding: 8 } : { gap: 24, padding: 24 }), [narrow]);
@@ -34,14 +35,19 @@ export function PageViewport({ narrow }: PageViewportProps) {
   const clearSearchHit = useViewer((state) => state.showSearchHit);
   useAnnotationShortcuts(true);
 
-  useEffect(() => reportZoom(zoom), [zoom, reportZoom]);
+  useEffect(() => {
+    if (measured) reportZoom(zoom);
+  }, [measured, zoom, reportZoom]);
 
   const current = currentPageIndex(layout, scrollTop, viewport.height);
-  useEffect(() => reportCurrentPage(current), [current, reportCurrentPage]);
+  useEffect(() => {
+    if (measured) reportCurrentPage(current);
+  }, [measured, current, reportCurrentPage]);
 
   // Keep the reading position when the zoom (and so every page's size) changes.
   const anchor = useRef<{ page: number; fraction: number; zoom: number } | null>(null);
   useLayoutEffect(() => {
+    if (!measured) return;
     const element = scrollRef.current;
     const previous = anchor.current;
     if (element && previous && previous.zoom !== zoom) {
@@ -52,9 +58,10 @@ export function PageViewport({ narrow }: PageViewportProps) {
     anchor.current = box
       ? { page: current, fraction: (scrollTop + viewport.height * 0.4 - box.top) / box.height, zoom }
       : null;
-  }, [zoom, layout, current, scrollTop, viewport.height]);
+  }, [measured, zoom, layout, current, scrollTop, viewport.height]);
 
   useEffect(() => {
+    if (!measured) return;
     const box = scrollRequest ? layout.boxes[scrollRequest.page] : undefined;
     const element = scrollRef.current;
     if (!box || !element) return;
@@ -69,7 +76,7 @@ export function PageViewport({ narrow }: PageViewportProps) {
     } else {
       element.scrollTo({ top: box.top - spacing.padding });
     }
-  }, [scrollRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [measured, scrollRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One state update per frame while scrolling.
   const frame = useRef(0);
@@ -78,7 +85,7 @@ export function PageViewport({ narrow }: PageViewportProps) {
     frame.current = requestAnimationFrame(() => setScrollTop(scrollRef.current?.scrollTop ?? 0));
   };
 
-  const range = visibleRange(layout, scrollTop, viewport.height, 1);
+  const range = measured ? visibleRange(layout, scrollTop, viewport.height, 1) : null;
   const contentWidth = Math.max(viewport.width, layout.maxWidth + spacing.padding * 2);
   const { stackRef, doubleTap } = usePinchZoom(scrollRef, { layout, contentWidth, zoom });
   const mounted = range ? layout.boxes.slice(range.first, range.last + 1) : [];

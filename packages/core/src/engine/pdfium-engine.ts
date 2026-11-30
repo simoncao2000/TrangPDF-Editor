@@ -2,7 +2,8 @@
  * PDFium, wrapped. The only file that calls the PDFium C API. It runs anywhere WebAssembly does
  * (the worker in the app, Node in tests) and returns plain pixels, never DOM objects.
  */
-import { init, type WrappedPdfiumModule } from "@embedpdf/pdfium";
+import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
+import { loadPdfium } from "./pdfium-loader";
 import { stripForm } from "./strip-form";
 import { err, ok, type PdfPoint, type PdfRect, type Result, type TextRunFontCheck } from "@pdf-editor/shared";
 import type { Annotation, EditableAnnotation } from "../annotations/annotation";
@@ -161,11 +162,11 @@ export class PdfiumEngine {
 
   /**
    * Starts PDFium from its WebAssembly binary.
-   * @param wasmBinary The bytes of `pdfium.wasm`, matching the installed `@embedpdf/pdfium` version.
+   * @param wasm The URL or binary of `pdfium.wasm`, matching the installed `@embedpdf/pdfium` version.
    * @returns A ready engine.
    */
-  static async create(wasmBinary: ArrayBuffer): Promise<PdfiumEngine> {
-    const pdfium = await init({ wasmBinary });
+  static async create(wasm: string | ArrayBuffer): Promise<PdfiumEngine> {
+    const pdfium = await loadPdfium(wasm);
     pdfium.PDFiumExt_Init();
     return new PdfiumEngine(pdfium);
   }

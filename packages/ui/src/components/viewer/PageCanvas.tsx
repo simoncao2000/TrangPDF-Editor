@@ -8,9 +8,7 @@ import {
 } from "@pdf-editor/core";
 import { useEffect, useRef, useState } from "react";
 import { useEditorServices } from "../../editor/hooks";
-
-/** Wait this long after a size change (zooming, resizing) before asking for a sharp re-render. */
-const RESIZE_SETTLE_MS = 120;
+import { usePageBitmapSize } from "./use-page-bitmap-size";
 
 interface PageCanvasProps {
   readonly docId: DocId;
@@ -64,13 +62,7 @@ export function PageCanvas({
   /** The bitmap size whose render failed; the message shows only while that size is wanted. */
   const [failedSize, setFailedSize] = useState<string | null>(null);
 
-  const target = bitmapSize({ width, height }, window.devicePixelRatio || 1);
-  const [settled, setSettled] = useState(target);
-  useEffect(() => {
-    if (target.width === settled.width && target.height === settled.height) return;
-    const timer = setTimeout(() => setSettled(target), RESIZE_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [target.width, target.height, settled.width, settled.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settled = usePageBitmapSize(bitmapSize({ width, height }, window.devicePixelRatio || 1));
 
   useEffect(() => {
     /** False once this effect is cleaned up: a late result must not draw (its bitmap may be released). */

@@ -16,14 +16,28 @@ export default defineConfig({
   },
   projects: [
     {
-      name: "desktop",
-      grepInvert: /phone gestures/,
+      name: "perf",
+      grep: /@perf/,
+      dependencies: ["desktop", "pixel-7", "webkit-iphone"],
+      workers: 1,
+      fullyParallel: false,
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, hasTouch: true },
     },
-    { name: "pixel-7", grep: /1000 pages|phone gestures/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
+    {
+      name: "desktop",
+      grepInvert: /phone gestures|@perf/,
+      use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, hasTouch: true },
+    },
+    {
+      name: "pixel-7",
+      grep: /landing|editor startup|1000 pages|phone gestures/,
+      grepInvert: /@perf/,
+      use: { ...devices["Pixel 7"], browserName: "chromium" },
+    },
     {
       name: "webkit-iphone",
-      grep: /1000 pages|phone gestures/,
+      grep: /landing|editor startup|1000 pages|phone gestures/,
+      grepInvert: /@perf/,
       use: { ...devices["iPhone 14"], browserName: "webkit" },
     },
   ],

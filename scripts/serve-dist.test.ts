@@ -42,9 +42,22 @@ describe("production static server", () => {
     expect(index.headers.get("Cache-Control")).toBe("no-cache");
     expect(index.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
 
-    const asset = await fetch(`${origin}/assets/pdfium-BJ2Yip8Q.wasm`);
+    const asset = await fetch(`${origin}/assets/pdfium-BJ2Yip8Q.wasm`, { method: "HEAD" });
     expect(asset.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
     expect(asset.headers.get("Content-Type")).toBe("application/wasm");
+  });
+
+  test("negotiates Brotli for PDFium and preserves its Wasm content type", async () => {
+    const url = `${origin}/assets/pdfium-BJ2Yip8Q.wasm`;
+    const compressed = await fetch(url, { headers: { "Accept-Encoding": "gzip, br" } });
+    const plain = await fetch(url, { headers: { "Accept-Encoding": "gzip, br;q=0" } });
+    expect(compressed.headers.get("Content-Encoding")).toBe("br");
+    expect(compressed.headers.get("Content-Type")).toBe("application/wasm");
+    expect(compressed.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(plain.headers.get("Content-Encoding")).toBeNull();
+    expect(plain.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(Number(compressed.headers.get("Content-Length"))).toBeLessThan(2_400_000);
+    expect(await compressed.arrayBuffer()).toEqual(await plain.arrayBuffer());
   });
 
   test("serves real files before applying the SPA fallback", async () => {
@@ -52,7 +65,12 @@ describe("production static server", () => {
     expect(asset.status).toBe(200);
     expect(asset.headers.get("Content-Type")).toContain("image/svg+xml");
 
-    const route = await fetch(`${origin}/editor/123`);
+    expect(await (await fetch(origin)).text()).toContain('id="headline"');
+    for (const entry of ["/app", "/app/"]) {
+      const html = await (await fetch(origin + entry)).text();
+      expect(html).toContain('<meta name="robots" content="noindex"');
+    }
+    const route = await fetch(`${origin}/app/document`);
     expect(route.status).toBe(200);
     expect(await route.text()).toContain('<div id="root">');
 

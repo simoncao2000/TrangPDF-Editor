@@ -28,7 +28,7 @@ function EditorRoute(): ReactNode {
  * @returns The single-route editor router.
  */
 export function createEditorRouter(history: RouterHistory, editor?: ReactNode) {
-  return createRouter({ routeTree: rootRoute, history, context: { editor } });
+  return createRouter({ basepath: "/app", routeTree: rootRoute, history, context: { editor } });
 }
 
 type EditorViewRouter = ReturnType<typeof createEditorRouter>;

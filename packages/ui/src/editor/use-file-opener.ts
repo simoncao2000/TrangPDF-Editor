@@ -18,6 +18,8 @@ interface FileErrorState {
 export const useFileError = create<FileErrorState>((set) => ({ error: null, set: (error) => set({ error }) }));
 
 export interface FileOpener {
+  /** Opens a local file supplied by the host. */
+  openIncoming(read: () => Promise<File | undefined>): Promise<void>;
   /** Shows the file picker and opens the choice. */
   openFromPicker(): Promise<void>;
   /** Opens the first PDF in a drop. */
@@ -53,6 +55,14 @@ export function useFileOpener(): FileOpener {
   );
 
   return {
+    openIncoming: useCallback(
+      (read) =>
+        load(async () => {
+          const file = await read();
+          return file ? { name: file.name, bytes: await file.arrayBuffer() } : null;
+        }, null),
+      [load],
+    ),
     openFromPicker: useCallback(() => load(() => files.open(), null), [files, load]),
     // The drop is read at once: it is only valid during the event.
     openFromDrop: useCallback((transfer: DataTransfer) => load(() => files.openDropped(transfer), null), [files, load]),

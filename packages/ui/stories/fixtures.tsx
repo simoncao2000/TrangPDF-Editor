@@ -43,7 +43,7 @@ export function EditorFixture({
 }) {
   const [services, setServices] = useState<EditorServices>();
   const [error, setError] = useState<string>();
-  const [history] = useState(() => createMemoryHistory({ initialEntries: [path] }));
+  const [history] = useState(() => createMemoryHistory({ initialEntries: ["/app" + path] }));
 
   useEffect(() => {
     const engine = new EngineClient(spawnEngineWorker());
