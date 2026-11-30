@@ -23,7 +23,13 @@ function editorWarmup(): Plugin {
       const entry = assets.find((item) => item.type === "chunk" && item.facadeModuleId === EDITOR_ENTRY);
       const wasm = assets.find((item) => item.type === "asset" && item.names.includes("pdfium.wasm"));
       if (!entry || !wasm) return;
-      return [{ tag: "meta", attrs: { content: `/${entry.fileName}`, "data-editor-wasm": `/${wasm.fileName}` } }];
+      return [
+        {
+          tag: "meta",
+          injectTo: "head",
+          attrs: { content: `/${entry.fileName}`, "data-editor-wasm": `/${wasm.fileName}` },
+        },
+      ];
     },
   };
 }
@@ -75,6 +81,7 @@ function landing(): Plugin {
         tags: [
           {
             tag: "script",
+            injectTo: "head",
             attrs: { type: "application/ld+json" },
             children: JSON.stringify({ "@context": "https://schema.org", "@graph": graph }),
           },

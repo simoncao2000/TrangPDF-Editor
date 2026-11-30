@@ -69,21 +69,38 @@ test.each([
   expect(requestIdleCallback).not.toHaveBeenCalled();
 });
 
-test("user intent warms both assets exactly once even with data saving and a slow connection", () => {
+/** @returns Nothing. Installs a document double that serves editor asset metadata and records preload links. */
+function stubEditorDocument(): ReturnType<typeof mock> {
   const append = mock();
-  const fetchAsset = spyOn(globalThis, "fetch").mockResolvedValue(new Response());
-  stubBrowserGlobal("navigator", { connection: { saveData: true, effectiveType: "2g" } });
   stubBrowserGlobal("document", {
     querySelector: () => ({ content: "/assets/editor.js", dataset: { editorWasm: "/assets/pdfium.wasm" } }),
     createElement: () => ({}),
     head: { append },
   });
+  return append;
+}
 
-  warmEditor();
-  warmEditor();
+test("idle warm-up preloads the editor module and never fetches PDFium", () => {
+  const fetchAsset = spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+  const append = stubEditorDocument();
+  stubBrowserGlobal("navigator", { connection: { effectiveType: "4g" } });
+  stubBrowserGlobal("window", { requestIdleCallback: (callback: () => void) => callback() });
+  Object.assign(document, { readyState: "complete" });
 
-  expect(append).toHaveBeenCalledTimes(1);
+  warmEditorOnIdle();
+
   expect(append).toHaveBeenCalledWith({ rel: "modulepreload", href: "/assets/editor.js", crossOrigin: "anonymous" });
+  expect(fetchAsset).not.toHaveBeenCalled();
+});
+
+test("user intent fetches PDFium once even with data saving and a slow connection", () => {
+  const fetchAsset = spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+  stubBrowserGlobal("navigator", { connection: { saveData: true, effectiveType: "2g" } });
+  stubEditorDocument();
+
+  warmEditor();
+  warmEditor();
+
   expect(fetchAsset).toHaveBeenCalledTimes(1);
   expect(fetchAsset).toHaveBeenCalledWith("/assets/pdfium.wasm", { priority: "low" });
 });

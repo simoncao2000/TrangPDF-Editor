@@ -241,7 +241,6 @@ Open `/app` for the editor, or choose a PDF on the landing page to open it local
 
 The landing page serves static HTML with canonical and social metadata, FAQ and software structured data,
 `robots.txt` and a sitemap. The editor requests `noindex`. Set `SITE_URL` when building for a custom domain.
-Regenerate the social image with `python3 scripts/render-landing-og.py` in an environment with Pillow.
 
 | Script              | What it does                              |
 | ------------------- | ----------------------------------------- |
