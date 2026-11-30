@@ -1,24 +1,36 @@
-import { TEXT_FRAME_CLASS, TEXT_FRAME_DASH } from "../text-format/frame-edge";
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { commitPageDraft } from "./draft-commands";
 import { shouldZoomTap } from "../viewer/use-pinch-zoom";
 import {
+  groupParagraphs,
+  lineAtPoint,
   movePageText,
   pageFrame,
-  pdfRectToScreen,
+  type PageTextParagraph,
   screenDeltaToPdf,
   screenToPdf,
   type PageTextObject,
   type ScreenPoint,
   type TextRun,
 } from "@pdf-editor/core";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { useEditorServices } from "../../editor/hooks";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { usePageTextObjects } from "../annotations/use-page-annotations";
 import type { PageDrawInfo } from "../viewer/use-page-geometry";
 import { DraggedText } from "./DraggedText";
 import { PageTextEditor } from "./PageTextEditor";
+import { ParagraphFrame } from "./ParagraphFrame";
 import { SelectedText } from "./SelectedText";
 import { useSelectText } from "./use-select-text";
 import { useTextDrag } from "./use-text-drag";
@@ -34,8 +46,6 @@ interface PageTextLayerProps {
   readonly height: number;
 }
 
-/** Space between page text and its outline in Edit text mode, in CSS pixels. */
-const OUTLINE_GAP = 2;
 /** Arrow keys move text this far, in screen pixels (Shift: ten times). */
 const NUDGE = 1;
 const NUDGE_FAR = 10;
@@ -61,6 +71,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     [page.sourceGeometry, page.rotation, zoom],
   );
   const objects = usePageTextObjects(page.id, page.revision, tool === "editText");
+  const paragraphs = useMemo(() => groupParagraphs(objects), [objects]);
   const [editing, setEditing] = useState<PageTextObject | null>(null);
   const [editPoint, setEditPoint] = useState<ScreenPoint | undefined>();
 
@@ -173,11 +184,16 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     void editAt(at, twice ? "zoom" : "click", point);
   }
 
-  const onKeyDown = (event: KeyboardEvent<SVGElement>, object: PageTextObject) => {
+  /** @param paragraph The paragraph. @returns Its lines, top to bottom. */
+  const linesOf = (paragraph: PageTextParagraph) => objects.filter((object) => paragraph.lineIds.includes(object.id));
+
+  /** @param event The key. @param paragraph The focused paragraph. @returns Nothing. */
+  const onKeyDown = (event: KeyboardEvent<SVGElement>, paragraph: PageTextParagraph) => {
+    const lines = linesOf(paragraph);
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       setEditPoint(undefined);
-      setEditing(object);
+      setEditing(lines[0] ?? null);
       return;
     }
     const arrow = ARROWS[event.key];
@@ -185,7 +201,14 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     event.preventDefault();
     const step = event.shiftKey ? NUDGE_FAR : NUDGE;
     const delta = screenDeltaToPdf({ x: arrow[0] * step, y: arrow[1] * step }, frame);
-    move(object, delta.x, delta.y);
+    for (const line of lines) move(line, delta.x, delta.y);
+  };
+
+  /** @param event The pointer event on a frame. @param paragraph The paragraph. @returns The line under the pointer. */
+  const lineUnder = (event: MouseEvent<SVGElement>, paragraph: PageTextParagraph) => {
+    const box = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
+    const at = { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) };
+    return lineAtPoint(objects, paragraph, screenToPdf(at, frame)) ?? objects[0]!;
   };
 
   const hidden = editing?.id ?? drag.moving?.object.id;
@@ -234,48 +257,25 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
           />
         )}
         {tool === "editText" &&
-          objects.map((object) => {
-            const box = pdfRectToScreen(object.bounds, frame);
+          paragraphs.map((paragraph) => {
+            const lines = linesOf(paragraph);
             return (
-              <rect
-                key={object.id}
-                data-annotation=""
-                role="button"
-                tabIndex={0}
-                aria-label={`Edit text: ${object.text}`}
-                aria-description="Click to change, drag or use the arrow keys to move"
-                x={box.left - OUTLINE_GAP}
-                y={box.top - OUTLINE_GAP}
-                width={box.width + 2 * OUTLINE_GAP}
-                height={box.height + 2 * OUTLINE_GAP}
-                rx={2}
-                pointerEvents="visible"
-                className={[
-                  "cursor-text touch-none stroke-paper-focus/35 transition-[fill,stroke] duration-(--duration-press)",
-                  "outline-none hover:fill-paper-focus/8 hover:stroke-paper-focus focus-visible:stroke-paper-focus",
-                  "active:cursor-grabbing",
-                  TEXT_FRAME_CLASS,
-                  hidden === object.id ? "invisible" : "",
-                ].join(" ")}
-                strokeWidth={1}
-                strokeDasharray={TEXT_FRAME_DASH}
+              <ParagraphFrame
+                key={paragraph.id}
+                paragraph={paragraph}
+                text={lines.map((line) => line.text).join(" ")}
+                frame={frame}
+                hidden={hidden !== undefined && paragraph.lineIds.includes(hidden)}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
                   const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
                   if (rect) {
-                    void editAt(
-                      { x: event.clientX - rect.left, y: event.clientY - rect.top },
-                      "double",
-                      {
-                        x: event.clientX,
-                        y: event.clientY,
-                      },
-                      object,
-                    );
+                    const at = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+                    void editAt(at, "double", { x: event.clientX, y: event.clientY }, lineUnder(event, paragraph));
                   }
                 }}
-                onKeyDown={(event) => onKeyDown(event, object)}
-                onPointerDown={(event) => drag.onPointerDown(event, object)}
+                onKeyDown={(event) => onKeyDown(event, paragraph)}
+                onPointerDown={(event) => drag.onPointerDown(event, lineUnder(event, paragraph))}
                 onPointerMove={drag.onPointerMove}
                 onPointerUp={drag.onPointerUp}
                 onPointerCancel={drag.onPointerCancel}

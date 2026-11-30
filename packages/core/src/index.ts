@@ -17,6 +17,7 @@ export * from "./forms/form-field";
 export * from "./forms/form-commands";
 export * from "./page-text/page-text";
 export * from "./page-text/page-text-commands";
+export * from "./page-text/paragraphs";
 export { isDirty, type History } from "./document/history";
 export * from "./engine/protocol";
 export {
