@@ -66,6 +66,8 @@ import {
   type FormatToggle,
 } from "../text-format/use-text-style";
 import { editorBackground, pixelsIn, ringOf } from "./editor-background";
+import { revealEditedLine } from "./reveal-line";
+import { focusZoomFactor, TOUCH_POINTER_QUERY } from "./focus-zoom";
 import { caretAtPoint, collapsedTextSelection } from "./caret-at-point";
 
 interface PageTextEditorProps {
@@ -82,6 +84,8 @@ interface PageTextEditorProps {
 
 /** Extra room around the edited line for the caret and glyph overhang. */
 const PAD = 2;
+/** Wait for the on-screen keyboard to settle before scrolling the line into view. */
+const REVEAL_SETTLE_MS = 300;
 /** Distance beyond the editor padding used to sample the page background. */
 const SAMPLE_GAP = 2;
 
@@ -230,6 +234,8 @@ function Draft({
   const box = pdfRectToScreen(object.bounds, frame);
   const width = object.bounds.width * scale + 2 * PAD;
   const height = object.bounds.height * scale + 2 * PAD;
+  const touch = useMediaQuery(TOUCH_POINTER_QUERY);
+  const inflate = focusZoomFactor(defaults.fontSize * scale, touch);
   useTextStyleDraft(editor, pageId, defaults, true);
   const facesReady = useSourceFaces(session, pageId, source);
   const marker = useRef<HTMLSpanElement>(null);
@@ -263,26 +269,42 @@ function Draft({
         const face = id ? `pdf-face-${documentChoiceId(session, pageId, id)}, ` : "";
         const family = FAMILIES[run.fontFamily ?? defaults.fontFamily].css;
         const style = run.italic ? "italic" : "normal";
-        const font = `${style} ${run.bold ? 700 : 400} ${run.fontSize * scale}px ${face}${family}`;
+        const font = `${style} ${run.bold ? 700 : 400} ${run.fontSize * scale * inflate}px ${face}${family}`;
         return { text: run.text, font, originalWidth: run.originalWidth };
       }),
-      scale,
+      scale * inflate,
     );
     const baselinePoint = source[0]?.baseline;
-    const baseline = baselinePoint ? pdfToScreen(baselinePoint, frame).y - box.top + PAD : height / 2;
+    const baseline = (baselinePoint ? pdfToScreen(baselinePoint, frame).y - box.top + PAD : height / 2) * inflate;
 
     /** @returns Nothing. */
     const fit = () => {
       const root = editor.getRootElement();
       if (!root || !marker.current) return;
-      fitEditorRuns(root, ctx, metrics, width - 2 * PAD);
+      fitEditorRuns(root, ctx, metrics, (width - 2 * PAD) * inflate);
       root.style.top = `${baseline - marker.current.offsetTop}px`;
     };
     fit();
     return editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
       if (dirtyElements.size || dirtyLeaves.size) fit();
     });
-  }, [box.top, defaults.fontFamily, editor, facesReady, frame, height, pageId, scale, session, source, width]);
+  }, [box.top, defaults.fontFamily, editor, facesReady, frame, height, inflate, pageId, scale, session, source, width]);
+
+  useEffect(() => {
+    if (!touch) return;
+    const viewport = window.visualViewport;
+    /** @returns Nothing. */
+    const reveal = () => {
+      const root = editor.getRootElement();
+      if (root) revealEditedLine(root);
+    };
+    const timer = window.setTimeout(reveal, REVEAL_SETTLE_MS);
+    viewport?.addEventListener("resize", reveal);
+    return () => {
+      window.clearTimeout(timer);
+      viewport?.removeEventListener("resize", reveal);
+    };
+  }, [editor, touch]);
 
   useLayoutEffect(() => {
     const canvas = overlay.current
@@ -374,14 +396,15 @@ function Draft({
         background={background}
         width={width}
         height={height}
+        inflate={inflate}
+        rotation={frame.rotation}
         style={
           {
-            "--pdf-text-scale": `${scale}px`,
+            "--pdf-text-scale": `${scale * inflate}px`,
             left: (box.width + 2 * PAD - width) / 2,
             top: (box.height + 2 * PAD - height) / 2,
-            paddingInline: PAD,
-            transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
-            fontSize: defaults.fontSize * scale,
+            paddingInline: PAD * inflate,
+            fontSize: defaults.fontSize * scale * inflate,
             lineHeight: 1,
             fontFamily: FAMILIES[defaults.fontFamily].css,
           } as CSSProperties

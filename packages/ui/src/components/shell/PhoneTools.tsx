@@ -15,7 +15,13 @@ import { PropertiesPanel } from "../inspector/PropertiesPanel";
 import { useHasTextDraft, useTextStyle } from "../text-format/use-text-style";
 import { colorHex } from "../text-format/text-runs";
 import { PHONE_SURFACE_MOTION } from "./phone-surface-motion";
-import { isPhoneTrayVisible, phoneChromeHeight, PHONE_SURFACE_INITIAL, phoneSurfaceReducer } from "./phone-surface";
+import {
+  groupKeyPlan,
+  isPhoneTrayVisible,
+  phoneChromeHeight,
+  PHONE_SURFACE_INITIAL,
+  phoneSurfaceReducer,
+} from "./phone-surface";
 import { PhoneToolMenu } from "./PhoneToolMenu";
 
 const KEY_STYLE = [
@@ -144,6 +150,11 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
     setPreviousCard(card);
     dispatchSurface({ type: "tool-changed" });
   }
+  const [previousDraft, setPreviousDraft] = useState(hasDraft);
+  if (hasDraft !== previousDraft) {
+    setPreviousDraft(hasDraft);
+    if (hasDraft) dispatchSurface({ type: "draft-started" });
+  }
 
   const toolbarId = useId();
 
@@ -204,7 +215,8 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
     /** Publishes layout bounds independently of entry transforms. @returns Nothing. */
     function measure() {
       if (!bar || !host) return;
-      const height = phoneChromeHeight(host.clientHeight, bar.offsetTop, tray?.offsetTop);
+      const barTop = hasDraft ? host.clientHeight : bar.offsetTop;
+      const height = phoneChromeHeight(host.clientHeight, barTop, tray?.offsetTop);
       host.style.setProperty("--phone-chrome-bottom", `${height}px`);
     }
     measure();
@@ -216,7 +228,7 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
       observer.disconnect();
       host.style.removeProperty("--phone-chrome-bottom");
     };
-  }, [surface, card, phoneSurface.trayCollapsed, draggingSignature]);
+  }, [surface, card, phoneSurface.trayCollapsed, draggingSignature, hasDraft]);
 
   useEffect(() => {
     /** @param y Pointer position in viewport pixels. @returns Whether it overlaps the dock vertically. */
@@ -320,7 +332,9 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
           disabled={!editable}
           onClick={() => {
             if (group) {
-              toggleMenu(id);
+              const plan = groupKeyPlan(pressed, open === id);
+              if (plan.pick) onPick(represented);
+              if (plan.openMenu !== (open === id)) toggleMenu(id);
             } else if (pressed && !open) {
               dispatchSurface({ type: "tap-active-tool" });
             } else {
@@ -368,7 +382,7 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
           inert={wanted !== "tray"}
           aria-expanded={false}
           onClick={() => dispatchSurface({ type: "expand" })}
-          className={`absolute bottom-[calc(var(--space-3)+56px)] left-1/2 z-4 flex h-11 -translate-x-1/2 items-center ${fade} ${visibility}`}
+          className={`absolute ${hasDraft ? "bottom-3" : "bottom-[calc(var(--space-3)+56px)]"} left-1/2 z-4 flex h-11 -translate-x-1/2 items-center ${fade} ${visibility}`}
         >
           <span
             className={`flex h-9 items-center gap-2 rounded-xs bg-raised px-3 shadow-[0_10px_28px_-10px_rgb(var(--shadow-rgb)/38%),0_2px_6px_-2px_rgb(var(--shadow-rgb)/18%)] ring-1 ring-ink/9 ${PHONE_SURFACE_MOTION}`}
@@ -424,7 +438,13 @@ function PhoneToolBar({ editable, recent, showTray, onPick, onRecent }: PhoneToo
         onClick={closeMenu}
         className={`absolute inset-0 z-5 bg-canvas/55 transition-opacity ease-out ${scrimState}`}
       />
-      <div ref={barRef} role="toolbar" aria-label="Tools" className={`${BAR_STYLE} ${fade} ${visibility}`}>
+      <div
+        ref={barRef}
+        role="toolbar"
+        aria-label="Tools"
+        inert={hasDraft}
+        className={`${BAR_STYLE} ${fade} ${visibility} ${hasDraft ? "pointer-events-none invisible opacity-0" : ""}`}
+      >
         {PHONE_FIXED.map((slot) => renderSlot(slot))}
         <span aria-hidden="true" className="mx-[3px] h-[26px] w-px shrink-0 bg-divider" />
         {recent && renderSlot(recent, true)}

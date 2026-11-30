@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  groupKeyPlan,
   isPhoneTrayVisible,
   phoneBottomPadding,
   phoneChromeHeight,
@@ -65,4 +66,25 @@ it("fades within the gesture band and restores on exit or release", () => {
   const inside = phoneSurfaceReducer(outside, { type: "gesture-band", inBand: true });
   expect(inside.seeThrough).toBe(true);
   expect(phoneSurfaceReducer(inside, { type: "gesture-end" }).seeThrough).toBe(false);
+});
+
+describe("text drafts and group keys", () => {
+  it("starts a draft with the card collapsed and no menu", () => {
+    const open = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "open-menu", id: "markup" });
+    const started = phoneSurfaceReducer(open, { type: "draft-started" });
+    expect(started.trayCollapsed).toBe(true);
+    expect(started.menuId).toBeNull();
+    expect(phoneSurfaceReducer(started, { type: "expand" }).trayCollapsed).toBe(false);
+    expect(phoneSurfaceReducer(started, { type: "tool-changed" }).trayCollapsed).toBe(false);
+  });
+
+  it("selects the remembered tool and opens the menu when no group tool is active", () => {
+    expect(groupKeyPlan(false, false)).toEqual({ pick: true, openMenu: true });
+    expect(groupKeyPlan(false, true)).toEqual({ pick: true, openMenu: true });
+  });
+
+  it("toggles the menu without re-picking when a group tool is active", () => {
+    expect(groupKeyPlan(true, false)).toEqual({ pick: false, openMenu: true });
+    expect(groupKeyPlan(true, true)).toEqual({ pick: false, openMenu: false });
+  });
 });

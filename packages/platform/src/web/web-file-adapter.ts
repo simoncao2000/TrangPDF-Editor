@@ -27,17 +27,44 @@ function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+/** Longest wait, in milliseconds, for a late `change` after the window regains focus with no file chosen. */
+const PICKER_FOCUS_GRACE_MS = 60_000;
+
 /**
- * Shows a classic file input and waits for a choice.
+ * Shows a classic file input and waits for a choice. The input lives in the document while open
+ * because iOS Safari can drop `change` events for inputs that were never attached.
  * @returns The chosen file, or `null` if the user cancelled.
  */
-function pickWithInput(): Promise<File | null> {
+export function pickWithInput(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "application/pdf,.pdf";
-    input.addEventListener("change", () => resolve(input.files?.[0] ?? null), { once: true });
-    input.addEventListener("cancel", () => resolve(null), { once: true });
+    input.setAttribute("aria-hidden", "true");
+    input.tabIndex = -1;
+    Object.assign(input.style, { position: "fixed", opacity: "0", pointerEvents: "none", top: "0", left: "0" });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    /**
+     * Detaches the input and settles the promise once.
+     * @param file The chosen file, or null.
+     * @returns Nothing.
+     */
+    const finish = (file: File | null): void => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+      input.remove();
+      resolve(file);
+    };
+    /** @returns Nothing. */
+    function onFocus(): void {
+      // Cancel is not reported everywhere; give a late `change` time before giving up.
+      timer = setTimeout(() => finish(input.files?.[0] ?? null), PICKER_FOCUS_GRACE_MS);
+    }
+    input.addEventListener("change", () => finish(input.files?.[0] ?? null), { once: true });
+    input.addEventListener("cancel", () => finish(null), { once: true });
+    window.addEventListener("focus", onFocus, { once: true });
+    document.body.append(input);
     input.click();
   });
 }

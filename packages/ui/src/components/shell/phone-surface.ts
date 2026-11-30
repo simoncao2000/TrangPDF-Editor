@@ -17,7 +17,8 @@ export type PhoneSurfaceEvent =
   | { readonly type: "gesture-end" }
   | { readonly type: "collapse" }
   | { readonly type: "expand" }
-  | { readonly type: "tool-changed" };
+  | { readonly type: "tool-changed" }
+  | { readonly type: "draft-started" };
 
 /** Initial phone surface state. */
 export const PHONE_SURFACE_INITIAL: PhoneSurfaceState = {
@@ -55,6 +56,8 @@ export function phoneSurfaceReducer(state: PhoneSurfaceState, event: PhoneSurfac
       return { ...state, trayCollapsed: false };
     case "tool-changed":
       return { ...state, trayHidden: false, trayCollapsed: false };
+    case "draft-started":
+      return { ...state, menuId: null, trayHidden: false, trayCollapsed: true };
   }
 }
 
@@ -87,4 +90,23 @@ export function phoneChromeHeight(bottom: number, barTop: number, trayTop?: numb
  */
 export function phoneBottomPadding(base: number, chrome = "var(--phone-chrome-bottom, 0px)"): string {
   return `calc(${base}px + ${chrome})`;
+}
+
+/** What tapping a group key (Markup, Shapes) should do. */
+export interface GroupKeyPlan {
+  /** Whether to select the group's remembered tool first. */
+  readonly pick: boolean;
+  /** Whether the group's menu ends up open after the tap. */
+  readonly openMenu: boolean;
+}
+
+/**
+ * Decides the effect of tapping a group key so the key shows pressed as soon as its menu opens.
+ * @param pressed Whether one of the group's tools is already active.
+ * @param menuOpen Whether this group's menu is currently open.
+ * @returns Whether to select the remembered tool and whether the menu is open afterwards.
+ */
+export function groupKeyPlan(pressed: boolean, menuOpen: boolean): GroupKeyPlan {
+  if (!pressed) return { pick: true, openMenu: true };
+  return { pick: false, openMenu: !menuOpen };
 }

@@ -74,6 +74,21 @@ export const MenuOpen: Story = {
   },
 };
 
+export const GroupKeyActivates: Story = {
+  ...Default,
+  /** @param context The rendered toolbar. @returns After the Markup key selects its tool and opens its menu. */
+  play: async ({ canvas, userEvent }) => {
+    const markup = await canvas.findByRole("button", { name: /^Markup/ });
+    await expect(markup).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(markup);
+    await canvas.findByRole("menu", { name: "Markup" });
+    await expect(markup).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(markup);
+    await waitFor(() => expect(canvas.queryByRole("menu")).toBeNull());
+    await expect(markup).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
 export const CollapsedChip: Story = {
   ...Default,
   /** @param context The rendered toolbar. @returns After collapsing the open card by starting a page gesture. */
