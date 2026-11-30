@@ -1,10 +1,4 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import "./index.css";
-import App from "./App.tsx";
+import wasmUrl from "@embedpdf/pdfium/pdfium.wasm?url";
+import { startEditor } from "./bootstrap";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void startEditor(new URL(wasmUrl, location.href).href, () => import("./editor-entry"));

@@ -8,6 +8,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
+  parameters: {
+    docs: { description: { story: "The initial size draws immediately. Later bitmap resizes settle for 120 ms." } },
+  },
   /** @returns The component on a sample PDF page. */
   render: () => (
     <EditorFixture sample="text">

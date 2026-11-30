@@ -52,9 +52,8 @@ type EngineApi = Pick<
 
 /** What the host needs from its environment. */
 export interface EngineHostDeps {
-  /** Fetches `pdfium.wasm`. */
-  loadWasm(url: string): Promise<ArrayBuffer>;
-  createEngine(wasm: ArrayBuffer): Promise<EngineApi>;
+  /** Loads the engine from its WebAssembly URL. */
+  createEngine(wasmUrl: string): Promise<EngineApi>;
   /** Turns raw pixels into a transferable bitmap. */
   toBitmap(pixels: PagePixels): Promise<ImageBitmap>;
   /** Sends a response, moving `transfer` objects instead of copying them. */
@@ -241,12 +240,16 @@ export function createEngineHost(deps: EngineHostDeps): { receive(request: Engin
   /** Bytes of encrypted files waiting for a password, so a retry does not resend the file. */
   const locked = new Map<string, ArrayBuffer>();
   let engine: Engine | null = null;
+  let initializationError: HostError | undefined;
   let draining = false;
   let nextLockedId = 1;
 
+  /** @returns The engine. Throws the initialization failure if startup failed. */
   const requireEngine = (): Engine => {
-    if (!engine) throw new HostError({ code: "not-initialized", message: "Call init before using the engine." });
-    return engine;
+    if (engine) return engine;
+    throw (
+      initializationError ?? new HostError({ code: "not-initialized", message: "Call init before using the engine." })
+    );
   };
 
   const resolveSource = (source: OpenSource): ArrayBuffer => {
@@ -259,8 +262,14 @@ export function createEngineHost(deps: EngineHostDeps): { receive(request: Engin
   const handlers: {
     [M in EngineMethod]: (params: Extract<CallRequest, { method: M }>["params"]) => Promise<[unknown, Transferable[]?]>;
   } = {
+    /** @param params PDFium's asset URL. @returns The successful initialization response. */
     async init({ wasmUrl }) {
-      engine ??= await deps.createEngine(await deps.loadWasm(wasmUrl));
+      try {
+        engine ??= await deps.createEngine(wasmUrl);
+      } catch (error) {
+        initializationError = new HostError({ code: "engine-failed", message: String(error) });
+        throw initializationError;
+      }
       return [null];
     },
     async open({ source, password }) {

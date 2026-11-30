@@ -11,6 +11,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   args: { narrow: false },
+  parameters: {
+    docs: { description: { story: "The first page draws at fit width as soon as the viewport is measured." } },
+  },
   /** @param args The component props. @returns The component in the routed editor. */
   render: (args) => (
     <EditorFixture sample="text" path="/">

@@ -45,8 +45,8 @@ export interface FakeBitmap {
 export async function createTestEngine(): Promise<EngineClient> {
   const listeners: ((event: MessageEvent<EngineResponse>) => void)[] = [];
   const host = createEngineHost({
-    loadWasm: async () => pdfiumWasm(),
-    createEngine: (wasm) => PdfiumEngine.create(wasm),
+    /** @returns A ready engine using the local fixture binary. */
+    createEngine: () => PdfiumEngine.create(pdfiumWasm()),
     toBitmap: async ({ width, height, pixels }) =>
       ({
         width,

@@ -1,0 +1,275 @@
+.drop-frame {
+  display: none;
+  position: absolute;
+  inset: 8px;
+  border: 2px dashed currentColor;
+  border-radius: 8px;
+  color: var(--fixed-paper);
+  background: rgb(0 0 0/0.6);
+  place-items: center;
+  font-weight: 700;
+}
+.dragging .drop-frame {
+  display: grid;
+}
+.dragging::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: rgb(0 0 0/0.6);
+}
+.dragging .shot-entrance {
+  position: relative;
+  z-index: 5;
+}
+.dragging #hero-shot {
+  transform: scale(1.02);
+}
+.dragging .shot-entrance::after {
+  opacity: 0.72;
+}
+.dragging .floating {
+  position: fixed;
+  top: 20vh;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: auto;
+  max-width: 80vh;
+}
+.demo-highlight,
+.demo-word {
+  position: absolute;
+  pointer-events: none;
+}
+.demo-highlight {
+  inset: 50.65% 40.4% 47.4% 22.8%;
+  background: var(--fixed-mark-highlight);
+  opacity: 0;
+}
+.demo-word {
+  left: 34.2%;
+  top: 50.65%;
+  font:
+    1.17cqw/1.12 Georgia,
+    serif;
+  color: var(--fixed-paper-ink);
+  background: var(--palette-light-surface);
+}
+.demo-word:not(:empty)::after {
+  content: "|";
+  animation: blink 0.7s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.demo-active .demo-highlight {
+  animation: wipe 500ms var(--landing-ease) both;
+  opacity: 0.65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mast {
+    backdrop-filter: saturate(180%) blur(12px);
+  }
+  .intro :is(h1 span, .sub, .actions, .facts) {
+    animation: enter 360ms var(--landing-ease) backwards;
+  }
+  .intro h1 span:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .intro .sub {
+    animation-delay: 120ms;
+  }
+  .intro .actions {
+    animation-delay: 180ms;
+  }
+  .intro .facts {
+    animation-delay: 240ms;
+  }
+  .shot-enter {
+    animation: shot-enter 420ms 300ms var(--landing-ease) backwards;
+  }
+  .dragging #hero-shot {
+    transform: scale(1.02);
+  }
+  #hero-shot {
+    transition: transform 220ms var(--landing-ease);
+  }
+  @supports (animation-timeline: scroll(root block)) {
+    #tilt {
+      animation: settle linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 70vh;
+    }
+    .mast::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: 1px;
+      background: var(--hairline);
+      opacity: 0;
+      pointer-events: none;
+      animation: nav-shadow linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 8px;
+    }
+  }
+}
+@keyframes draw-path {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes faq-answer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .draw-ready.drawn path {
+    stroke-dasharray: 1;
+    animation: draw-path 900ms var(--landing-ease);
+  }
+  #faq {
+    --faq-duration: 300ms;
+  }
+  #faq summary {
+    transition: color 160ms var(--landing-ease);
+  }
+  #faq summary::after {
+    transition: transform 220ms var(--landing-ease);
+  }
+  #faq details[open] > p {
+    animation: faq-answer-in 200ms 48ms var(--landing-ease) backwards;
+  }
+  #faq details[data-faq-animating] {
+    clip-path: inset(-5px -5px 0);
+  }
+  @supports selector(details::details-content) and (interpolate-size: allow-keywords) and
+    (transition-behavior: allow-discrete) {
+    #faq:not([data-faq-fallback]) details {
+      interpolate-size: allow-keywords;
+    }
+    #faq:not([data-faq-fallback]) details::details-content {
+      height: 0;
+      overflow: clip;
+      transition:
+        height var(--faq-duration) var(--landing-ease),
+        content-visibility var(--faq-duration) allow-discrete;
+    }
+    #faq:not([data-faq-fallback]) details[open]::details-content {
+      height: auto;
+    }
+  }
+  html.reveal-ready [data-reveal].reveal-pending {
+    opacity: 0;
+    transform: translateY(40px) scale(var(--reveal-scale, 1));
+  }
+  html.reveal-ready [data-reveal].revealed {
+    transition-property: opacity, transform;
+    transition-duration: 600ms;
+    transition-timing-function: var(--landing-ease);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  [data-reveal="copy"] {
+    --reveal-delay: 100ms;
+  }
+  [data-reveal="visual"] {
+    --reveal-delay: 200ms;
+    --reveal-scale: 0.98;
+  }
+  #privacy li {
+    --reveal-delay: 170ms;
+  }
+  #privacy li:nth-child(2) {
+    --reveal-delay: 240ms;
+  }
+  #privacy li:nth-child(3) {
+    --reveal-delay: 310ms;
+  }
+  #compare thead tr {
+    --reveal-delay: 100ms;
+  }
+  #compare tbody tr {
+    --reveal-delay: 170ms;
+  }
+  #compare tbody tr:nth-child(2) {
+    --reveal-delay: 240ms;
+  }
+  #compare tbody tr:nth-child(3) {
+    --reveal-delay: 310ms;
+  }
+  #compare tbody tr:nth-child(4) {
+    --reveal-delay: 380ms;
+  }
+  #compare tbody tr:nth-child(5) {
+    --reveal-delay: 450ms;
+  }
+}
+@keyframes enter {
+  from {
+    transform: translateY(8px);
+    filter: blur(6px);
+    opacity: 0;
+  }
+}
+@keyframes shot-enter {
+  from {
+    transform: translateY(24px) scale(0.98);
+    opacity: 0;
+  }
+}
+@keyframes settle {
+  from {
+    transform: perspective(1400px) rotateX(14deg) scale(0.94);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes nav-shadow {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes nav-backdrop {
+  to {
+    background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+    border-bottom-color: var(--hairline);
+    backdrop-filter: saturate(180%) blur(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  .demo-highlight,
+  .demo-word {
+    display: none;
+  }
+  #tilt {
+    animation: none !important;
+    transform: none !important;
+  }
+  .drawing,
+  .feature .crop,
+  .phone {
+    animation: none !important;
+    transform: none !important;
+  }
+}

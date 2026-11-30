@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     Object.defineProperty(window, "showSaveFilePicker", { value: undefined });
     Object.defineProperty(window, "showOpenFilePicker", { value: undefined });
   });
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page).toHaveTitle("TrangPDF");
 });
 
@@ -44,7 +44,7 @@ function compact(text: string) {
 test("text round trip", async ({ page }, info) => {
   for (const name of ["latex-spaces", "fonts-truetype-subset", "fonts-cid-unicode", "fonts-standard14"]) {
     await test.step(name, async () => {
-      await page.goto("/");
+      await page.goto("/app");
       const source = corpus(name + ".pdf");
       await openPdf(page, source);
       await palette(page, ">Edit text");
@@ -57,7 +57,7 @@ test("text round trip", async ({ page }, info) => {
       expect(extracted).toContain(first);
       const path = info.outputPath(name + "-saved.pdf");
       await download(page, path);
-      await page.goto("/");
+      await page.goto("/app");
       await openPdf(page, path);
       await palette(page, ">Edit text");
       expect(compact(await layer(page))).toBe(original.replace(first, word));
@@ -120,7 +120,7 @@ test("flatten export in Quick Look and the app", async ({ page }, info) => {
   expect(pdf.annotations).toEqual([]);
   expect(pdf.fields).toEqual([]);
   execFileSync("qlmanage", ["-t", "-s", "800", "-o", dirname(path), path], { timeout: 30_000 });
-  await page.goto("/");
+  await page.goto("/app");
   await openPdf(page, path);
   const png = (await readFile(path + ".png")).toString("base64");
   const samples = await (
@@ -385,7 +385,7 @@ test("mixed undo, redo and saved state", async ({ page }, info) => {
   }
   const path = info.outputPath("mixed-final.pdf");
   await download(page, path);
-  await page.goto("/");
+  await page.goto("/app");
   await openPdf(page, path);
   await palette(page, ">Edit text");
   expect(compact(await layer(page))).toContain(compact(edit.after));
