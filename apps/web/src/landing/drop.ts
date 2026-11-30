@@ -47,6 +47,7 @@ function bindOpenButtons(input: HTMLInputElement): void {
   for (const button of document.querySelectorAll("[data-open]")) {
     button.addEventListener("pointerenter", warmEditor);
     button.addEventListener("focus", warmEditor);
+    button.addEventListener("touchstart", warmEditor, { passive: true });
     button.addEventListener("click", () => input.click());
   }
 }

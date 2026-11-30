@@ -10,7 +10,7 @@ export default defineConfig({
   timeout: 120_000,
   use: { baseURL: "http://localhost:5199", trace: "retain-on-failure", actionTimeout: 8000 },
   webServer: {
-    command: production ? "bun scripts/serve-dist.ts" : "bun run dev --port 5199 --strictPort --force",
+    command: production ? "bun e2e/serve-dist.ts" : "bun run dev --port 5199 --strictPort --force",
     url: "http://localhost:5199",
     reuseExistingServer: !production && process.env.E2E_REUSE_SERVER === "1",
   },

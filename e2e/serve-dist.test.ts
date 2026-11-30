@@ -12,7 +12,7 @@ beforeAll(async () => {
   port = (reservation.address() as { port: number }).port;
   await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
   origin = `http://localhost:${port}`;
-  server = spawn("bun", ["scripts/serve-dist.ts"], {
+  server = spawn("bun", ["e2e/serve-dist.ts"], {
     cwd: process.cwd(),
     env: { ...process.env, PORT: String(port) },
     stdio: "ignore",
