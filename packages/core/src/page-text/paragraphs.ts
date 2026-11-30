@@ -176,12 +176,14 @@ function continues(open: Open, b: Measured, options: ParagraphOptions): boolean 
   const first = open.lines[0]!;
   const em = a.object.fontSize;
   const gap = a.baseline - b.baseline;
-  if (a.rotated || b.rotated || b.bullet || b.boldLabel || a.column !== b.column) return false;
+  const labelList = a.boldLabel && b.boldLabel;
+  if (a.rotated || b.rotated || b.bullet || (b.boldLabel && !labelList) || a.column !== b.column) return false;
   if (!sameLook(a.object, b.object, options)) return false;
   if (gap < options.minGap * em || gap > options.maxGapOfHeight * a.object.bounds.height) return false;
   const hanging =
     open.lines.length === 1 && first.bullet && b.left > first.left && b.left - first.left <= options.hangingIndent * em;
   if (!hanging && Math.abs(b.left - a.left) > options.leftTolerance * em) return false;
+  if (labelList) return true;
   return a.right >= a.columnRight - options.fullShare * (a.columnRight - a.columnLeft);
 }
 
@@ -258,7 +260,8 @@ export function groupParagraphs(
  * @param lines The page's lines.
  * @param paragraph The paragraph.
  * @param point The point in PDF space.
- * @returns The line, or undefined when the paragraph has none.
+ * @returns The nearest line by vertical distance (so a point in a gap still finds one), or undefined when the
+ * paragraph has none.
  */
 export function lineAtPoint(
   lines: readonly PageTextObject[],

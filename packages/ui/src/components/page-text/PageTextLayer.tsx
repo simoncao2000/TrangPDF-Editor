@@ -4,7 +4,7 @@ import { shouldZoomTap } from "../viewer/use-pinch-zoom";
 import {
   groupParagraphs,
   lineAtPoint,
-  movePageText,
+  movePageTextGroup,
   pageFrame,
   type PageTextParagraph,
   screenDeltaToPdf,
@@ -78,8 +78,8 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const pendingCommit = useRef<Promise<void> | undefined>(undefined);
   const request = useRef(0);
-  const move = (object: PageTextObject, dx: number, dy: number) =>
-    session.dispatch((content) => movePageText(content, page.id, object, { dx, dy }));
+  const move = (lines: readonly PageTextObject[], dx: number, dy: number) =>
+    session.dispatch((content) => movePageTextGroup(content, page.id, lines, { dx, dy }));
   const drag = useTextDrag(
     frame,
     move,
@@ -201,7 +201,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     event.preventDefault();
     const step = event.shiftKey ? NUDGE_FAR : NUDGE;
     const delta = screenDeltaToPdf({ x: arrow[0] * step, y: arrow[1] * step }, frame);
-    for (const line of lines) move(line, delta.x, delta.y);
+    move(lines, delta.x, delta.y);
   };
 
   /** @param event The pointer event on a frame. @param paragraph The paragraph. @returns The line under the pointer. */
@@ -275,7 +275,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                   }
                 }}
                 onKeyDown={(event) => onKeyDown(event, paragraph)}
-                onPointerDown={(event) => drag.onPointerDown(event, lineUnder(event, paragraph))}
+                onPointerDown={(event) => drag.onPointerDown(event, lineUnder(event, paragraph), lines)}
                 onPointerMove={drag.onPointerMove}
                 onPointerUp={drag.onPointerUp}
                 onPointerCancel={drag.onPointerCancel}
@@ -284,7 +284,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
           })}
       </svg>
       {drag.moving && (
-        <DraggedText pageId={page.id} object={drag.moving.object} offset={drag.moving.offset} frame={frame} />
+        <DraggedText pageId={page.id} objects={drag.moving.lines} offset={drag.moving.offset} frame={frame} />
       )}
       {tool === "select" && <SelectedText pageId={page.id} frame={frame} width={width} height={height} />}
       {at && tool === "select" && (

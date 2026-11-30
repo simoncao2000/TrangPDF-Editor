@@ -10,7 +10,8 @@ import { useEditorServices } from "../../editor/hooks";
 
 interface DraggedTextProps {
   readonly pageId: string;
-  readonly object: PageTextObject;
+  /** The lines being dragged together. */
+  readonly objects: readonly PageTextObject[];
   /** How far it has been dragged, in CSS pixels. */
   readonly offset: ScreenPoint;
   readonly frame: PageFrame;
@@ -22,12 +23,34 @@ const PAGE_WHITE = "#ffffff";
 const COVER_BLEED = 1;
 
 /**
- * The text being dragged: its original spot covered, and PDFium's own picture of the text (the
- * real glyphs, whatever the font) following the pointer.
- * @param props The page, the text object, the drag offset and the frame.
+ * The text being dragged: each line's original spot covered, and PDFium's own picture of the text
+ * (the real glyphs, whatever the font) following the pointer.
+ * @param props The page, the text lines, the drag offset and the frame.
+ * @returns A cover and a moving picture per line.
+ */
+export function DraggedText({ pageId, objects, offset, frame }: DraggedTextProps) {
+  return (
+    <>
+      {objects.map((object) => (
+        <DraggedLine key={object.id} pageId={pageId} object={object} offset={offset} frame={frame} />
+      ))}
+    </>
+  );
+}
+
+interface DraggedLineProps {
+  readonly pageId: string;
+  readonly object: PageTextObject;
+  readonly offset: ScreenPoint;
+  readonly frame: PageFrame;
+}
+
+/**
+ * One dragged line: its original spot covered and its picture following the pointer.
+ * @param props The page, the line, the drag offset and the frame.
  * @returns The cover and the moving picture.
  */
-export function DraggedText({ pageId, object, offset, frame }: DraggedTextProps) {
+function DraggedLine({ pageId, object, offset, frame }: DraggedLineProps) {
   const { session } = useEditorServices();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const scale = frame.zoom * CSS_PIXELS_PER_POINT;

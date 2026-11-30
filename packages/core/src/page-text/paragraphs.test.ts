@@ -87,9 +87,7 @@ describe("groupParagraphs", () => {
       ["b2a", "b2b"],
       ["b3"],
       ["d1", "d2", "d3"],
-      ["s1"],
-      ["s2"],
-      ["s3"],
+      ["s1", "s2", "s3"],
     ]);
   });
 
@@ -138,5 +136,14 @@ describe("lineAtPoint", () => {
     const [paragraph] = groupParagraphs([a, b]);
     expect(lineAtPoint([a, b], paragraph!, { x: 60, y: 687 })?.id).toBe("b");
     expect(lineAtPoint([a, b], paragraph!, { x: 60, y: 702 })?.id).toBe("a");
+  });
+
+  test("returns the nearest line when the point falls in the gap between lines", () => {
+    const a = line({ id: "a", text: "first line of a long paragraph here", x: 50, baseline: 700, width: 500 });
+    const b = line({ id: "b", text: "second", x: 50, baseline: 686, width: 60 });
+    const [paragraph] = groupParagraphs([a, b]);
+    const gapY = (a.bounds.y + b.bounds.y + b.bounds.height) / 2;
+    expect(lineAtPoint([a, b], paragraph!, { x: 60, y: gapY + 1 })?.id).toBe("a");
+    expect(lineAtPoint([a, b], paragraph!, { x: 60, y: gapY - 1 })?.id).toBe("b");
   });
 });
