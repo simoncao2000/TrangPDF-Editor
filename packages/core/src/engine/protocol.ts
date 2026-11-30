@@ -4,6 +4,7 @@
  * and cancel calls it no longer needs. This file and `pdfium-engine.ts` are the only places that know
  * which PDF engine runs behind the protocol.
  */
+import type { ParagraphLayout } from "../page-text/paragraph-layout";
 import type { PdfPoint, PdfRect, TextRunFontCheck } from "@pdf-editor/shared";
 import type { Annotation, EditableAnnotation } from "../annotations/annotation";
 import type { CommentReply } from "../annotations/comment";
@@ -135,6 +136,19 @@ export interface EngineMethods {
         (NewTextStyle & { lines: readonly NewTextLine[] }) | (TextRunPlacement & { runs: readonly TextRunLineLayout[] })
       );
     result: null;
+  };
+  /**
+   * Rewrites a paragraph: wraps `runs` to the layout with the real font metrics, adds the lines as page text
+   * with ids `${idBase}:0…`, and switches `hide` off, as one step. Returns the new ids.
+   */
+  addPageParagraph: {
+    params: PageAddress & {
+      runs: readonly TextRun[];
+      layout: ParagraphLayout;
+      idBase: string;
+      hide: readonly string[];
+    };
+    result: string[];
   };
   /** Moves a page text object by a distance in PDF space. */
   movePageText: { params: PageAddress & { id: string; dx: number; dy: number }; result: null };

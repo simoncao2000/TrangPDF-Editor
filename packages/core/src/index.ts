@@ -17,7 +17,10 @@ export * from "./forms/form-field";
 export * from "./forms/form-commands";
 export * from "./page-text/page-text";
 export * from "./page-text/page-text-commands";
+export * from "./page-text/paragraph-commands";
+export * from "./page-text/paragraph-layout";
 export * from "./page-text/paragraphs";
+export * from "./page-text/wrap-paragraph";
 export { isDirty, type History } from "./document/history";
 export * from "./engine/protocol";
 export {

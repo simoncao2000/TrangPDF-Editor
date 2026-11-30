@@ -6,6 +6,7 @@ import { legacyTextRuns, textRunFont, type TextRun, type TextRunLineLayout } fro
 import { prepareFont } from "./font-subset";
 import type { EngineParams } from "./protocol";
 import type { PdfiumEngine, PagePixels } from "./pdfium-engine";
+import type { ParagraphLayout } from "../page-text/paragraph-layout";
 import type { Result } from "@pdf-editor/shared";
 import type {
   EngineError,
@@ -41,6 +42,7 @@ type EngineApi = Pick<
   | "togglePageTextEdit"
   | "dropPageTextEdit"
   | "addPageText"
+  | "addPageParagraph"
   | "registerTextFont"
   | "releaseFont"
   | "checkPageTextFont"
@@ -220,6 +222,48 @@ function checkedEditRuns(runs: readonly TextRun[]): readonly TextRun[] {
   });
 }
 
+/** The most runs one paragraph may carry. */
+const MAX_PARAGRAPH_RUNS = 4096;
+/** The most characters one paragraph may carry. */
+const MAX_PARAGRAPH_CHARACTERS = 262144;
+
+/**
+ * Validates a paragraph rewrite before it reaches PDFium.
+ * @param runs The paragraph's runs, as one flow.
+ * @param layout Where the paragraph is written.
+ * @param idBase The prefix of the new ids.
+ * @param hide The ids of the lines to switch off.
+ * @returns The validated runs.
+ */
+function checkedParagraph(
+  runs: readonly TextRun[],
+  layout: ParagraphLayout,
+  idBase: string,
+  hide: readonly string[],
+): readonly TextRun[] {
+  const numbers = [layout?.firstLeft, layout?.restLeft, layout?.right, layout?.baseline, layout?.pitch];
+  if (
+    !Array.isArray(runs) ||
+    runs.length > MAX_PARAGRAPH_RUNS ||
+    !Array.isArray(hide) ||
+    typeof idBase !== "string" ||
+    !idBase ||
+    !numbers.every((value) => Number.isFinite(value)) ||
+    layout.pitch <= 0
+  ) {
+    throw invalidTextRuns();
+  }
+  let characters = 0;
+  return Array.from(runs, (run: TextRun) => {
+    const checked = checkedTextRun(run);
+    characters += checked.text.length;
+    if (characters > MAX_PARAGRAPH_CHARACTERS || checked.fontSize <= 0 || /[\0\r\n]/.test(checked.text)) {
+      throw invalidTextRuns();
+    }
+    return { ...checked, fontSize: clampTextSize(checked.fontSize) };
+  });
+}
+
 /**
  * Identifies the page of a render or text edit.
  * @param at The page address.
@@ -383,6 +427,10 @@ export function createEngineHost(deps: EngineHostDeps): { receive(request: Engin
       const { runs, placement } = checkedTextBlock(input);
       const { docId, pageIndex, ids } = input;
       return [unwrap(await requireEngine().addPageText({ docId, pageIndex }, runs, placement, ids))];
+    },
+    async addPageParagraph({ runs, layout, idBase, hide, ...at }) {
+      const checked = checkedParagraph(runs, layout, idBase, hide);
+      return [unwrap(await requireEngine().addPageParagraph(at, { runs: checked, layout, idBase, hide }))];
     },
     async movePageText({ id, dx, dy, ...at }) {
       return [unwrap(requireEngine().movePageText(at, id, dx, dy))];
