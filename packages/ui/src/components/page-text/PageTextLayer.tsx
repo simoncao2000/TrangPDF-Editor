@@ -1,5 +1,5 @@
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
-import { commitPageDraft, commitParagraphDraft } from "./draft-commands";
+import { commitPageDraft } from "./draft-commands";
 import { shouldZoomTap } from "../viewer/use-pinch-zoom";
 import {
   groupParagraphs,
@@ -30,7 +30,6 @@ import { usePageTextObjects } from "../annotations/use-page-annotations";
 import type { PageDrawInfo } from "../viewer/use-page-geometry";
 import { DraggedText } from "./DraggedText";
 import { PageTextEditor } from "./PageTextEditor";
-import { ParagraphEditor, type ParagraphResult } from "./ParagraphEditor";
 import { ParagraphFrame } from "./ParagraphFrame";
 import { SelectedText } from "./SelectedText";
 import { useSelectText } from "./use-select-text";
@@ -74,24 +73,11 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
   const objects = usePageTextObjects(page.id, page.revision, tool === "editText");
   const paragraphs = useMemo(() => groupParagraphs(objects), [objects]);
   const [editing, setEditing] = useState<PageTextObject | null>(null);
-  const [editingParagraph, setEditingParagraph] = useState<readonly PageTextObject[] | null>(null);
   const [editPoint, setEditPoint] = useState<ScreenPoint | undefined>();
 
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const pendingCommit = useRef<Promise<void> | undefined>(undefined);
   const request = useRef(0);
-  /**
-   * Opens the paragraph the line belongs to, or just the line when it stands alone.
-   * @param object The line that was hit.
-   * @returns Completion once the editor is chosen.
-   */
-  const openEditor = async (object: PageTextObject) => {
-    const all = objects.length ? objects : await session.readTextObjects(page.id).catch(() => []);
-    const paragraph = groupParagraphs(all).find(({ lineIds }) => lineIds.includes(object.id));
-    const lines = paragraph ? all.filter(({ id }) => paragraph.lineIds.includes(id)) : [];
-    if (lines.length > 1) setEditingParagraph(lines);
-    else setEditing(object);
-  };
   const move = (lines: readonly PageTextObject[], dx: number, dy: number) =>
     session.dispatch((content) => movePageTextGroup(content, page.id, lines, { dx, dy }));
   const drag = useTextDrag(
@@ -100,7 +86,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     tool === "editText"
       ? (object, point) => {
           setEditPoint(point);
-          void openEditor(object);
+          setEditing(object);
         }
       : undefined,
   );
@@ -156,7 +142,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
       tool === "editText" ? "either" : gesture === "click" ? "line" : "paper",
       (object) => {
         setEditPoint(clickPoint);
-        void openEditor(object);
+        setEditing(object);
       },
       () => setAt(at),
     );
@@ -171,20 +157,6 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
       commitPageDraft(session, page.id, object, { runs, delta });
       pendingCommit.current = session.settled();
     }
-  };
-
-  /**
-   * @param result The new paragraph, or null.
-   * @param offset The committed translation in screen pixels.
-   * @returns Nothing.
-   */
-  const finishParagraph = (result: ParagraphResult | null, offset?: { x: number; y: number }) => {
-    const lines = editingParagraph;
-    setEditingParagraph((current) => (current === lines ? null : current));
-    if (!lines) return;
-    const delta = screenDeltaToPdf(offset ?? { x: 0, y: 0 }, frame);
-    commitParagraphDraft(session, page.id, lines, { result, delta });
-    pendingCommit.current = session.settled();
   };
 
   /** @param event The released Select pointer. @returns Nothing. */
@@ -221,8 +193,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       setEditPoint(undefined);
-      if (lines.length > 1) setEditingParagraph(lines);
-      else setEditing(lines[0] ?? null);
+      setEditing(lines[0] ?? null);
       return;
     }
     const arrow = ARROWS[event.key];
@@ -240,7 +211,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     return lineAtPoint(objects, paragraph, screenToPdf(at, frame)) ?? objects[0]!;
   };
 
-  const hidden = editing?.id ?? editingParagraph?.[0]?.id ?? drag.moving?.object.id;
+  const hidden = editing?.id ?? drag.moving?.object.id;
 
   return (
     <>
@@ -320,20 +291,6 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
         <Suspense fallback={null}>
           <NewTextEditor at={at} pageId={page.id} revision={page.revision} frame={frame} onDone={() => setAt(null)} />
         </Suspense>
-      )}
-      {editingParagraph && (
-        <ParagraphEditor
-          key={editingParagraph[0]!.id}
-          lines={editingParagraph}
-          pageId={page.id}
-          revision={page.revision}
-          clickPoint={editPoint}
-          frame={frame}
-          onPendingCommit={(commit) => {
-            pendingCommit.current = commit;
-          }}
-          onDone={finishParagraph}
-        />
       )}
       {editing && (
         <PageTextEditor

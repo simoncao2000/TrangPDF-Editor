@@ -4,8 +4,6 @@ import { createDocumentSession } from "../document/document-session";
 import type { EngineClient } from "../engine/engine-client";
 import { corpusFile, createTestEngine } from "../testing/fixtures";
 import { rotatePages } from "../document/commands";
-import { editPageParagraph } from "./paragraph-commands";
-import { paragraphLayoutOf, paragraphRuns } from "./paragraph-layout";
 import { addPageText, editPageText, movePageText, movePageTextGroup } from "./page-text-commands";
 
 let engine: EngineClient;
@@ -260,46 +258,4 @@ it("drops every invalidated page text redo entry when a new command executes", a
   expect(new Set(dropped).size).toBe(2);
   call.mockRestore();
   await session.close();
-});
-
-describe("paragraph edits in a session", () => {
-  it("rewraps a two-line paragraph into three lines as one undo step", async () => {
-    const session = createDocumentSession(engine);
-    await session.load({ name: "Tide.pdf", bytes: corpusFile("text.pdf") });
-    const pageId = session.store.getState().pages[0]!.id;
-    const lines = await session.readTextObjects(pageId);
-    expect(lines).toHaveLength(2);
-    const layout = { ...paragraphLayoutOf(lines), right: 72 + 170 };
-    const runs = paragraphRuns(lines).map((run) => ({
-      ...run,
-      text: run.text.replace("walk", "walk along the shore at dusk"),
-    }));
-
-    session.dispatch((content) => editPageParagraph(content, pageId, lines, { ...layout, runs }));
-    expect(session.store.getState().undoLabel).toBe("Edit text");
-    const edited = await session.readTextObjects(pageId);
-    expect(session.store.getState().failedEdit).toBeNull();
-    expect(edited.length).toBeGreaterThanOrEqual(3);
-    expect(edited.map((line) => line.text).join(" ")).toContain("Tide tables for the headland Check before you walk");
-
-    session.undo();
-    expect(await session.readTextObjects(pageId)).toEqual(lines);
-    expect(session.store.getState().undoLabel).toBeNull();
-    session.redo();
-    expect(await session.readTextObjects(pageId)).toEqual(edited);
-    await session.close();
-  });
-
-  it("deletes every line of an emptied paragraph in one step", async () => {
-    const session = createDocumentSession(engine);
-    await session.load({ name: "Tide.pdf", bytes: corpusFile("text.pdf") });
-    const pageId = session.store.getState().pages[0]!.id;
-    const lines = await session.readTextObjects(pageId);
-    session.dispatch((content) => editPageParagraph(content, pageId, lines, { ...paragraphLayoutOf(lines), runs: [] }));
-    expect(session.store.getState().undoLabel).toBe("Delete text");
-    expect(await session.readTextObjects(pageId)).toEqual([]);
-    session.undo();
-    expect(await session.readTextObjects(pageId)).toEqual(lines);
-    await session.close();
-  });
 });

@@ -5,7 +5,6 @@
 import { init, type WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { stripForm } from "./strip-form";
 import { err, ok, type PdfPoint, type PdfRect, type Result, type TextRunFontCheck } from "@pdf-editor/shared";
-import type { ParagraphLayout } from "../page-text/paragraph-layout";
 import type { Annotation, EditableAnnotation } from "../annotations/annotation";
 import type { CommentReply } from "../annotations/comment";
 import type { FormField } from "../forms/form-field";
@@ -601,20 +600,19 @@ export class PdfiumEngine {
   }
 
   /**
-   * Subsets or borrows the embedded faces a block of lines is written in.
+   * Adds styled runs of page text.
    * @param at An open document's page.
-   * @param lines The lines whose runs need their faces.
-   * @returns The subsets and borrowed fonts to write with, or `text-edit-failed`.
+   * @param lines The lines and where each baseline starts.
+   * @param style The first baseline, blank line size and angle.
+   * @param ids One id per object.
+   * @returns `text-edit-failed` if PDFium refused the text.
    */
-  private async prepareBlockFonts(
+  async addPageText(
     at: PageAddress,
     lines: readonly TextRunLineLayout[],
-  ): Promise<
-    Result<
-      { subsets: Map<string, ArrayBuffer>; borrowed: Map<string, number> },
-      "unknown-document" | "text-edit-failed"
-    >
-  > {
+    style: TextRunPlacement,
+    ids: readonly string[],
+  ): Promise<Result<null, "unknown-document" | "text-edit-failed">> {
     const registered = this.documentFonts.get(at.docId);
     const subsets = new Map<string, ArrayBuffer>();
     const borrowed = new Map<string, number>();
@@ -653,89 +651,6 @@ export class PdfiumEngine {
     } catch {
       return err("text-edit-failed");
     }
-    return ok({ subsets, borrowed });
-  }
-
-  /**
-   * Resolves every run of a paragraph to a face PDFium can write it in, as a line edit does.
-   * @param at An open document's page.
-   * @param runs The paragraph's runs.
-   * @returns The runs with their faces, and the subsets and borrowed fonts to write them with.
-   */
-  private async prepareParagraphRuns(
-    at: PageAddress,
-    runs: readonly TextRun[],
-  ): Promise<
-    Result<
-      { resolved: TextRun[]; subsets: Map<string, ArrayBuffer>; borrowed: Map<string, number> },
-      "unknown-document" | "text-edit-failed"
-    >
-  > {
-    const held = this.withHeldPage(at, (page) => ok(page));
-    if (!held.ok) return held;
-    const fonts: EditFonts = { borrowed: new Map(), sources: new Map() };
-    const subsets = new Map<string, ArrayBuffer>();
-    const resolved: TextRun[] = [];
-    try {
-      for (const run of runs) {
-        const choice = this.prepareEditRun({ at, page: held.value, fonts }, run);
-        if (!choice) return err("text-edit-failed");
-        resolved.push(choice.run);
-      }
-      for (const [key, { bytes, text, weight }] of fonts.sources) {
-        subsets.set(key, await subsetFont(bytes, text, weight, true));
-      }
-    } catch {
-      return err("text-edit-failed");
-    }
-    return ok({ resolved, subsets, borrowed: fonts.borrowed });
-  }
-
-  /**
-   * Rewrites a paragraph in one step: wraps its runs to the layout with the real font metrics, adds the
-   * lines, and switches the original lines off. Nothing changes if any part fails.
-   * @param at An open document's page.
-   * @param paragraph The paragraph's runs as one flow, its geometry, the prefix of the new ids and the
-   * original lines' ids.
-   * @returns The ids of the new text objects, or `text-edit-failed`.
-   */
-  async addPageParagraph(
-    at: PageAddress,
-    paragraph: { runs: readonly TextRun[]; layout: ParagraphLayout; idBase: string; hide: readonly string[] },
-  ): Promise<Result<string[], "unknown-document" | "text-edit-failed">> {
-    const { runs, layout, idBase, hide } = paragraph;
-    const prepared = await this.prepareParagraphRuns(at, runs);
-    if (!prepared.ok) return prepared;
-    const { resolved, subsets, borrowed } = prepared.value;
-    return this.withHeldPage(at, (page) => {
-      const destination = { ...page, subsets, borrowed };
-      const placed = this.textObjects.wrapParagraph(destination, resolved, layout);
-      if (!placed) return err("text-edit-failed");
-      const ids = placed.ids.map((_, index) => `${idBase}:${index}`);
-      const first = placed.lines[0]!;
-      const style = { origin: first.origin!, angle: 0, fontSize: first.runs[0]!.fontSize };
-      if (!this.textObjects.add(destination, placed.lines, style, ids)) return err("text-edit-failed");
-      return this.textObjects.show(page, [], hide) ? ok(ids) : err("text-edit-failed");
-    });
-  }
-
-  /**
-   * Adds styled runs of page text.
-   * @param at An open document's page.
-   * @param lines The lines and where each baseline starts.
-   * @param style The first baseline, blank line size and angle.
-   * @param ids One id per object.
-   * @returns `text-edit-failed` if PDFium refused the text.
-   */
-  async addPageText(
-    at: PageAddress,
-    lines: readonly TextRunLineLayout[],
-    style: TextRunPlacement,
-    ids: readonly string[],
-  ): Promise<Result<null, "unknown-document" | "text-edit-failed">> {
-    const prepared = await this.prepareBlockFonts(at, lines);
-    if (!prepared.ok) return prepared;
-    const { subsets, borrowed } = prepared.value;
     return this.withHeldPage(at, (page) =>
       this.textObjects.add({ ...page, subsets, borrowed }, lines, style, ids) ? ok(null) : err("text-edit-failed"),
     );

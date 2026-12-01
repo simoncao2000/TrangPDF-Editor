@@ -25,8 +25,6 @@ import {
   type TextRunLineLayout,
   type TextRunPlacement,
 } from "../page-text/page-text";
-import { layoutParagraph, type ParagraphLayout } from "../page-text/paragraph-layout";
-import { runWidthKey, wrapProbes } from "../page-text/wrap-paragraph";
 import { canSubsetFont, fontTable, missingFontCharacter } from "../page-text/sfnt";
 import { PdfiumHeap } from "./pdfium-heap";
 import { LineMarks } from "./pdfium-line-marks";
@@ -984,31 +982,6 @@ export class PageTextObjects {
       if (!inserted) {
         for (const object of new Set([...staged, ...texts])) this.pdfium.FPDFPageObj_Destroy(object);
       }
-      for (const font of fonts.values()) this.pdfium.FPDFFont_Close(font);
-    }
-  }
-
-  /**
-   * Wraps a paragraph to its layout, measuring on scratch objects that are destroyed again.
-   * @param page The page and the prepared faces.
-   * @param runs The paragraph's runs.
-   * @param layout Where the paragraph is written.
-   * @returns The placed lines and one entry per object they will add, or null when a run cannot be written.
-   */
-  wrapParagraph(page: PageContext, runs: readonly TextRun[], layout: ParagraphLayout) {
-    const fonts = new Map<string, number>();
-    try {
-      const measured = new Map<string, number | null>();
-      for (const probe of wrapProbes(runs)) {
-        const text = probe.font?.kind === "embedded" ? probe.text.normalize("NFC") : probe.text;
-        const written = this.writeRun(page, { ...probe, text }, fonts);
-        if (written) this.pdfium.FPDFPageObj_Destroy(written.handle);
-        measured.set(runWidthKey(probe) + probe.text, written?.advance ?? null);
-      }
-      const lines = layoutParagraph(runs, layout, (run) => measured.get(runWidthKey(run) + run.text) ?? null);
-      if (!lines) return null;
-      return { lines, ids: lines.flatMap((line) => line.runs.flatMap((run) => (run.underline ? [0, 0] : [0]))) };
-    } finally {
       for (const font of fonts.values()) this.pdfium.FPDFFont_Close(font);
     }
   }
