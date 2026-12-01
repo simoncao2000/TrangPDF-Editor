@@ -33,24 +33,28 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from "react-dom";
 import { useEditorServices } from "../../editor/hooks";
 import { useMediaQuery, WIDE_LAYOUT_QUERY } from "../../hooks/use-media-query";
-import { useToast } from "../../state/toast-store";
 import { cssColor } from "../annotations/annotation-display";
 import { anchorOf, type Anchor } from "../text-format/draft-geometry";
 import {
   activateDocumentFont,
-  bundledFontBytes,
   documentChoiceId,
-  loadBundledFont,
   pageFontChoice,
   releaseDocumentFonts,
 } from "../text-format/font-model";
+import { registerEditFonts } from "../text-format/register-edit-fonts";
 import { fitEditorRuns, measureSource } from "../text-format/run-fit";
 import { PageTextCover } from "../text-format/PageTextCover";
+import { PhoneFormatStrip } from "../text-format/PhoneFormatStrip";
+import { PhoneFontPanel } from "../text-format/PhoneFontPanel";
+import { PhoneColourPanel } from "../text-format/PhoneColourPanel";
+import { phoneFormatDock, showPhoneFormatStrip } from "../text-format/phone-format-dock";
 import { FormatBar, type FormatPanel } from "../text-format/FormatBar";
 import {
   $loadPageTextRuns,
   editedPageTextRuns,
   FAMILIES,
+  colorHex,
+  parseHex,
   samePageTextRuns,
   type RunStyle,
 } from "../text-format/text-runs";
@@ -66,6 +70,8 @@ import {
   type FormatToggle,
 } from "../text-format/use-text-style";
 import { editorBackground, pixelsIn, ringOf } from "./editor-background";
+import { revealEditedLine } from "./reveal-line";
+import { focusZoomFactor, TOUCH_POINTER_QUERY } from "./focus-zoom";
 import { caretAtPoint, collapsedTextSelection } from "./caret-at-point";
 
 interface PageTextEditorProps {
@@ -74,14 +80,32 @@ interface PageTextEditorProps {
   readonly pageId: string;
   readonly revision: number;
   readonly clickPoint?: ScreenPoint;
+  /** Selects the line's paragraph: after Escape, or a triple-click, closes the editor. */
+  onSelectBlock?(): void;
   /** @param commit Completion of font registration and draft dispatch. @returns Nothing. */
   onPendingCommit?(commit: Promise<void>): void;
   /** @param runs The edited line, or null on cancel. @returns Nothing. */
   onDone(runs: readonly TextRun[] | null, offset?: { x: number; y: number }): void;
 }
 
+/** The click count that selects the whole paragraph. */
+const TRIPLE_CLICK = 3;
+
+/**
+ * @param editor The text editor.
+ * @returns Whether its selection is a caret (or there is none).
+ */
+function hasCaretOnly(editor: LexicalEditor): boolean {
+  return editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    return !$isRangeSelection(selection) || selection.isCollapsed();
+  });
+}
+
 /** Extra room around the edited line for the caret and glyph overhang. */
 const PAD = 2;
+/** Wait for the on-screen keyboard to settle before scrolling the line into view. */
+const REVEAL_SETTLE_MS = 300;
 /** Distance beyond the editor padding used to sample the page background. */
 const SAMPLE_GAP = 2;
 
@@ -120,45 +144,6 @@ export function PageTextEditor(props: PageTextEditorProps) {
 }
 
 /**
- * Registers the fonts needed by changed runs before the edit goes to the worker.
- * @param session The active editing session.
- * @param pageId The destination page.
- * @param runs The changed runs.
- * @returns When their available font bytes have been registered.
- */
-async function registerEditFonts(session: DocumentSession, pageId: string, runs: readonly TextRun[]): Promise<void> {
-  const results = await Promise.allSettled(
-    runs.map(async (run) => {
-      const { font, fontFamily, italic } = run;
-      const id = font?.kind === "embedded" ? font.fontId : "";
-      const bytes = bundledFontBytes(id);
-      if (bytes) {
-        await session.registerTextFont(pageId, id, bytes);
-        return;
-      }
-      if (id && !id.startsWith("document:") && !id.startsWith("bundled:")) return;
-      if (!id.startsWith("bundled:")) {
-        const { needsFallback } = await session.checkPageTextFont(pageId, run, true);
-        if (!needsFallback) return;
-      }
-      const family = font?.kind === "standard" ? font.family : fontFamily;
-      const bundled = id.startsWith("bundled:")
-        ? id.split(":")[1]!
-        : family === "Times"
-          ? "lora"
-          : family === "Courier"
-            ? "jet-brains-mono"
-            : "inter";
-      const fallback = await loadBundledFont(bundled, italic);
-      await session.registerTextFont(pageId, fallback.fontId, fallback.bytes);
-    }),
-  );
-  if (results.some(({ status }) => status === "rejected")) {
-    useToast.getState().show("Some fonts could not be loaded.", { tone: "error" });
-  }
-}
-
-/**
  * Loads only document faces that the existing line uses.
  * @param session The editing session.
  * @param pageId The edited page.
@@ -166,7 +151,9 @@ async function registerEditFonts(session: DocumentSession, pageId: string, runs:
  * @returns Whether the page faces have finished loading.
  */
 function useSourceFaces(session: DocumentSession, pageId: string, source: readonly TextRun[]): boolean {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(
+    () => !source.some(({ font }) => font?.kind === "embedded" && font.documentFontId),
+  );
   useEffect(() => {
     const controller = new AbortController();
     const activation = { session, pageId, signal: controller.signal };
@@ -186,12 +173,13 @@ function useSourceFaces(session: DocumentSession, pageId: string, source: readon
                 );
               }),
           );
-          if (!controller.signal.aborted) {
-            refreshTextStyle();
-            setReady(true);
-          }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .then(() => {
+          if (controller.signal.aborted) return;
+          refreshTextStyle();
+          setReady(true);
+        });
     }
     return () => {
       controller.abort();
@@ -213,6 +201,7 @@ function Draft({
   revision,
   clickPoint,
   onPendingCommit,
+  onSelectBlock,
   onDone,
   source,
   defaults,
@@ -220,7 +209,14 @@ function Draft({
   readonly source: readonly TextRun[];
   readonly defaults: RunStyle;
 }) {
-  const movement = useFrameMove();
+  const frameBaseline = source[0]?.baseline;
+  const movement = useFrameMove({
+    inset: PAD,
+    skip: object.id,
+    ...(frameBaseline
+      ? { baseline: pdfToScreen(frameBaseline, frame).y - pdfRectToScreen(object.bounds, frame).top + PAD }
+      : {}),
+  });
   const [editor] = useLexicalComposerContext();
   const { session } = useEditorServices();
   const overlay = useRef<HTMLDivElement>(null);
@@ -230,12 +226,20 @@ function Draft({
   const box = pdfRectToScreen(object.bounds, frame);
   const width = object.bounds.width * scale + 2 * PAD;
   const height = object.bounds.height * scale + 2 * PAD;
+  const touch = useMediaQuery(TOUCH_POINTER_QUERY);
+  const inflate = focusZoomFactor(defaults.fontSize * scale, touch);
   useTextStyleDraft(editor, pageId, defaults, true);
   const facesReady = useSourceFaces(session, pageId, source);
   const marker = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  const interacted = useRef(false);
 
   useLayoutEffect(() => {
     if (!clickPoint) return;
+    // The caret goes to the click once. When the page fonts finish loading it moves again only if the user has not
+    // touched the editor yet and nothing is selected, so a word picked by double-click survives.
+    if (placed.current && (interacted.current || !hasCaretOnly(editor))) return;
+    placed.current = true;
     const root = editor.getRootElement();
     if (!root) return;
     const caret = caretAtPoint(document, root, clickPoint);
@@ -263,26 +267,42 @@ function Draft({
         const face = id ? `pdf-face-${documentChoiceId(session, pageId, id)}, ` : "";
         const family = FAMILIES[run.fontFamily ?? defaults.fontFamily].css;
         const style = run.italic ? "italic" : "normal";
-        const font = `${style} ${run.bold ? 700 : 400} ${run.fontSize * scale}px ${face}${family}`;
+        const font = `${style} ${run.bold ? 700 : 400} ${run.fontSize * scale * inflate}px ${face}${family}`;
         return { text: run.text, font, originalWidth: run.originalWidth };
       }),
-      scale,
+      scale * inflate,
     );
     const baselinePoint = source[0]?.baseline;
-    const baseline = baselinePoint ? pdfToScreen(baselinePoint, frame).y - box.top + PAD : height / 2;
+    const baseline = (baselinePoint ? pdfToScreen(baselinePoint, frame).y - box.top + PAD : height / 2) * inflate;
 
     /** @returns Nothing. */
     const fit = () => {
       const root = editor.getRootElement();
       if (!root || !marker.current) return;
-      fitEditorRuns(root, ctx, metrics, width - 2 * PAD);
+      fitEditorRuns(root, ctx, metrics, (width - 2 * PAD) * inflate);
       root.style.top = `${baseline - marker.current.offsetTop}px`;
     };
     fit();
     return editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
       if (dirtyElements.size || dirtyLeaves.size) fit();
     });
-  }, [box.top, defaults.fontFamily, editor, facesReady, frame, height, pageId, scale, session, source, width]);
+  }, [box.top, defaults.fontFamily, editor, facesReady, frame, height, inflate, pageId, scale, session, source, width]);
+
+  useEffect(() => {
+    if (!touch) return;
+    const viewport = window.visualViewport;
+    /** @returns Nothing. */
+    const reveal = () => {
+      const root = editor.getRootElement();
+      if (root) revealEditedLine(root);
+    };
+    const timer = window.setTimeout(reveal, REVEAL_SETTLE_MS);
+    viewport?.addEventListener("resize", reveal);
+    return () => {
+      window.clearTimeout(timer);
+      viewport?.removeEventListener("resize", reveal);
+    };
+  }, [editor, touch]);
 
   useLayoutEffect(() => {
     const canvas = overlay.current
@@ -374,23 +394,38 @@ function Draft({
         background={background}
         width={width}
         height={height}
+        inflate={inflate}
+        rotation={frame.rotation}
         style={
           {
-            "--pdf-text-scale": `${scale}px`,
+            "--pdf-text-scale": `${scale * inflate}px`,
             left: (box.width + 2 * PAD - width) / 2,
             top: (box.height + 2 * PAD - height) / 2,
-            paddingInline: PAD,
-            transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
-            fontSize: defaults.fontSize * scale,
+            paddingInline: PAD * inflate,
+            fontSize: defaults.fontSize * scale * inflate,
+            // Keep the PDF ink visible while a focused draft waits for its source faces and is refitted.
+            opacity: facesReady ? undefined : 0,
             lineHeight: 1,
             fontFamily: FAMILIES[defaults.fontFamily].css,
           } as CSSProperties
         }
+        onPointerDownCapture={() => {
+          interacted.current = true;
+        }}
+        onClickCapture={(event) => {
+          if (event.detail < TRIPLE_CLICK) return;
+          event.preventDefault();
+          event.stopPropagation();
+          finish(true);
+          onSelectBlock?.();
+        }}
         onKeyDownCapture={(event) => {
+          interacted.current = true;
           if (event.nativeEvent.isComposing || (event.key !== "Escape" && event.key !== "Enter")) return;
           event.preventDefault();
           event.stopPropagation();
           finish(event.key === "Enter");
+          if (event.key === "Escape") onSelectBlock?.();
         }}
       >
         {movement.edges}
@@ -440,6 +475,9 @@ function PageTextControls({
   const pageColors = useTextPageColors(pageId, revision);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [panel, setPanel] = useState<FormatPanel | null>(null);
+  const [panelHeight, setPanelHeight] = useState<number | null>(null);
+  const [panelInputFocused, setPanelInputFocused] = useState(false);
+  const phonePanel = useRef<HTMLDivElement>(null);
   const mountedPanel = useMenuPresence(panel, wide);
   const controls = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -476,7 +514,11 @@ function PageTextControls({
     const outside = (event: Event) => {
       if (!(event.target instanceof Element) || controls.current?.contains(event.target)) return;
       if (event.target.closest("[data-text-style-controls], [data-page-text-editor]")) {
-        if (event.type === "pointerdown") setPanel(null);
+        if (event.type === "pointerdown") {
+          setPanel(null);
+          setPanelHeight(null);
+          setPanelInputFocused(false);
+        }
         return;
       }
       finish(true);
@@ -489,6 +531,18 @@ function PageTextControls({
     };
   }, [finish]);
 
+  useLayoutEffect(() => {
+    if (!wide && panel) phonePanel.current?.focus({ preventScroll: true });
+  }, [panel, wide]);
+
+  /** @returns Nothing. */
+  const closePhonePanel = () => {
+    setPanel(null);
+    setPanelHeight(null);
+    setPanelInputFocused(false);
+    focusPageTextDraft();
+  };
+
   /** @returns Nothing. */
   const close = () => {
     setPanel(null);
@@ -499,6 +553,91 @@ function PageTextControls({
   /** @param format The style toggle. @returns Nothing. */
   const toggle = (format: FormatToggle) => setStyle({ [format]: style[format] !== true });
 
+  if (showPhoneFormatStrip(wide, anchor !== null) && anchor) {
+    const inputViewport = panelInputFocused ? window.visualViewport : null;
+    return createPortal(
+      <div
+        ref={controls}
+        data-annotation=""
+        data-text-style-controls=""
+        className="fixed inset-x-0 z-30 bg-toolbar"
+        style={{
+          bottom: phoneFormatDock(anchor.dock, panelHeight, panelInputFocused),
+          paddingBottom: !panel && anchor.dock === 0 ? "env(safe-area-inset-bottom)" : undefined,
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (panel) closePhonePanel();
+          else finish(false);
+        }}
+      >
+        <PhoneFormatStrip
+          style={style}
+          panel={panel}
+          onChange={setStyle}
+          onPanel={(next) => {
+            if (panel === next) {
+              closePhonePanel();
+              return;
+            }
+            const viewport = window.visualViewport;
+            setPanelHeight(panelHeight ?? anchor.dock);
+            setPanelInputFocused(false);
+            if (viewport && viewport.height < window.innerHeight) editor.getRootElement()?.blur();
+            setPanel(next);
+          }}
+          onDone={() => {
+            if (panel) closePhonePanel();
+            else finish(true);
+          }}
+        />
+        {panel && (
+          <div
+            ref={phonePanel}
+            role="dialog"
+            aria-label={panel === "font" ? "Font" : "Text colour"}
+            tabIndex={-1}
+            onFocus={(event) => {
+              setPanelInputFocused(event.target.matches('input:not([type="range"]):not([type="file"])'));
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setPanelInputFocused(false);
+            }}
+            className="h-(--phone-panel-height) overflow-hidden bg-raised pb-[env(safe-area-inset-bottom)] outline-none"
+            style={
+              {
+                "--phone-panel-height": panelHeight ? `${panelHeight}px` : "min(320px, 55dvh)",
+                maxHeight: inputViewport ? Math.max(0, inputViewport.height - 48) : undefined,
+              } as CSSProperties
+            }
+          >
+            {panel === "font" ? (
+              <PhoneFontPanel
+                pageId={pageId}
+                selectionText={selectionText}
+                blockText={blockText}
+                style={style}
+                onChange={setStyle}
+              />
+            ) : (
+              <PhoneColourPanel
+                color={style.color ? colorHex(style.color) : null}
+                pageColors={pageColors}
+                onChange={(value) => {
+                  const color = parseHex(value);
+                  if (color) setStyle({ color });
+                }}
+              />
+            )}
+          </div>
+        )}
+      </div>,
+      document.body,
+    );
+  }
+
   if (!anchor) return null;
   const above = anchor.top >= 54;
   const left = Math.max(8, anchor.left);
@@ -508,18 +647,14 @@ function PageTextControls({
       ref={controls}
       data-annotation=""
       data-text-style-controls=""
-      className="fixed z-30 max-lg:inset-x-0 max-lg:pb-[env(safe-area-inset-bottom)]"
-      style={
-        wide
-          ? {
-              left,
-              top,
-              transform: `translateX(min(0px, calc(100vw - ${left + 8}px - 100%))) translateY(${above ? "-100%" : "0"})`,
-            }
-          : { bottom: anchor.dock }
-      }
+      className="fixed z-30"
+      style={{
+        left,
+        top,
+        transform: `translateX(min(0px, calc(100vw - ${left + 8}px - 100%))) translateY(${above ? "-100%" : "0"})`,
+      }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || (!wide && panel)) return;
+        if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         if (panel) close();
@@ -553,7 +688,7 @@ function PageTextControls({
           blockText={blockText}
           style={style}
           pageColors={pageColors}
-          wide={wide}
+          wide
           onChange={setStyle}
           onDismiss={close}
         />

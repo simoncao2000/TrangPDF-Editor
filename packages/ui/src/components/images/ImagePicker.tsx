@@ -22,13 +22,15 @@ async function readImage(file: File): Promise<PendingImage | null> {
 
 /**
  * The Image tool's options: the picture to place, and whether resizing keeps its proportions.
+ * @param props Whether to size the controls for touch.
  * @returns The picker.
  */
-export function ImagePicker() {
+export function ImagePicker({ phone = false }: { readonly phone?: boolean } = {}) {
   const { pending, choose, keepProportions, setKeepProportions } = useImageTool();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
+  /** @param event The file input change. @returns After the image is read. */
   const onPick = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -49,7 +51,7 @@ export function ImagePicker() {
       <button
         type="button"
         onClick={() => input.current?.click()}
-        className="flex h-9 items-center justify-center gap-1.5 rounded-sm border border-line text-sm text-ink transition-colors duration-(--duration-press) hover:bg-hover"
+        className={`flex ${phone ? "min-h-11" : "h-9"} items-center justify-center gap-1.5 rounded-sm border border-line text-sm text-ink transition-colors duration-(--duration-press) hover:bg-hover`}
       >
         <ImagePlus className="size-4" aria-hidden="true" />
         {pending ? "Choose another image…" : "Choose image…"}
@@ -62,7 +64,7 @@ export function ImagePicker() {
         onChange={(event) => void onPick(event)}
       />
       {problem && <p className="text-sm text-danger">{problem}</p>}
-      <label className="flex items-center gap-2 text-sm">
+      <label className={`flex items-center gap-2 text-sm ${phone ? "min-h-11" : ""}`}>
         <input
           type="checkbox"
           checked={keepProportions}

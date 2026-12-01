@@ -189,6 +189,7 @@ export async function sign(page: Page, touch: boolean) {
   const x = box.x + box.width * 0.5;
   // Desktop: bottom of the page, clear of the form fields. Phone: upper page, clear of the floating tool card.
   const y = box.y + box.height * (touch ? 0.3 : 0.9);
+  if (touch) await page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: /^Sign/ }).tap();
   const create = page.getByRole("button", { name: "New signature" });
   await create.filter({ visible: true }).first().click();
   await dialog.getByText("Type", { exact: true }).click();

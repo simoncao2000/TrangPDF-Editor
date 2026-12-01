@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { createDocumentSession, movePageText, pdfRectToScreen, type PageFrame } from "@pdf-editor/core";
+import { createDocumentSession, movePageTextGroup, pdfRectToScreen, type PageFrame } from "@pdf-editor/core";
 import { corpusFile, createTestEngine } from "../../../../core/src/testing/fixtures";
 import type { PointerEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -65,7 +65,7 @@ test("an Edit text frame opens at the release point on click and moves without o
   function Harness() {
     drag = useTextDrag(
       frame,
-      (line, dx, dy) => session.dispatch((content) => movePageText(content, page, line, { dx, dy })),
+      (lines, dx, dy) => session.dispatch((content) => movePageTextGroup(content, page, lines, { dx, dy })),
       open,
     );
     return null;
@@ -94,6 +94,47 @@ test("an Edit text frame opens at the release point on click and moves without o
   expect(await session.textObjectAt(page, from)).toBeNull();
   session.undo();
   expect((await session.textObjectAt(page, from))?.bounds).toEqual(object.bounds);
+});
+
+test.each([
+  { group: false, dx: 52, expected: 52 },
+  { group: true, dx: 52, expected: 55 },
+  { group: true, dx: 4, expected: 4 },
+])("drag with group=$group and dx=$dx commits a displacement of $expected", ({ group, dx, expected }) => {
+  const frame: PageFrame = { cropBox: { x: 0, y: 0, width: 400, height: 600 }, zoom: 0.75, rotation: 0 };
+  const template = {
+    text: "Line",
+    fontSize: 10,
+    color: { r: 0, g: 0, b: 0 },
+    style: { family: "sans" as const, bold: false, italic: false },
+  };
+  const first = { ...template, id: "first", bounds: { x: 40, y: 400, width: 40, height: 10 } };
+  const second = { ...template, id: "second", bounds: { x: 45, y: 385, width: 75, height: 10 } };
+  const other = { ...template, id: "other", bounds: { x: 175, y: 340, width: 20, height: 10 } };
+  const move = mock();
+  let drag!: TextDrag;
+  /** @returns An empty render that initializes the pointer handlers. */
+  function Harness() {
+    drag = useTextDrag(frame, move, undefined, [first, second, other]);
+    return null;
+  }
+  renderToStaticMarkup(<Harness />);
+  const start = {
+    clientX: 50,
+    clientY: 195,
+    pointerId: 1,
+    pointerType: "mouse",
+    button: 0,
+    currentTarget: { setPointerCapture: mock() },
+    stopPropagation: mock(),
+  } as unknown as PointerEvent<SVGElement>;
+  const end = { ...start, clientX: start.clientX + dx };
+  const lines = group ? [first, second] : [first];
+  drag.onPointerDown(start, first, lines);
+  drag.onPointerMove(end);
+  drag.onPointerUp(end);
+  expect(move).toHaveBeenCalledTimes(1);
+  expect(move.mock.calls[0]?.slice(0, 2)).toEqual([lines, expected]);
 });
 
 test.each(["ink", "highlight"] as const)("%s cursor uses a fine 14px nib", (tool) => {

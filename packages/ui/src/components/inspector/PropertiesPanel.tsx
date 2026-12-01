@@ -15,6 +15,8 @@ import { usePageAnnotations } from "../annotations/use-page-annotations";
 import { ColorSwatches } from "../primitives/ColorSwatches";
 import { PaperBoat } from "../primitives/PaperBoat";
 import { RangeField } from "../primitives/RangeField";
+import { useMediaQuery, WIDE_LAYOUT_QUERY } from "../../hooks/use-media-query";
+import { ParagraphSection } from "../text-format/ParagraphControls";
 import { TextProperties } from "../text-format/TextProperties";
 import { useHasTextDraft } from "../text-format/use-text-style";
 
@@ -74,7 +76,9 @@ const TOOL_FIELDS: Record<DrawingTool, readonly StyleField[]> = {
   sign: ["color", "lineWidth"],
 };
 
+/** @param value Opacity as a fraction. @returns A percentage label. */
 const percent = (value: number) => `${Math.round(value * 100)}%`;
+/** @param value Size in points. @returns A point label. */
 const points = (value: number) => `${value} pt`;
 
 /**
@@ -87,10 +91,12 @@ export function PropertiesPanel({ hideHeading = false }: { readonly hideHeading?
   const selected = useAnnotationUi((state) => state.selected);
   const tool = useAnnotationUi((state) => state.tool);
   const hasDraft = useHasTextDraft();
+  const wide = useMediaQuery(WIDE_LAYOUT_QUERY);
   if (tool === "editText") {
     return (
-      <div className="min-w-0">
+      <div className="grid min-w-0 gap-6">
         <TextProperties hideHeading={hideHeading} />
+        {wide && <ParagraphSection hideHeading={hideHeading} />}
         {!hasDraft && <p className="mt-2 text-sm text-muted">Select a line to change its formatting.</p>}
       </div>
     );
@@ -110,10 +116,18 @@ export function PropertiesPanel({ hideHeading = false }: { readonly hideHeading?
 
 /**
  * Style controls for the tool in hand. Changes apply to the next annotation it makes.
- * @param props The tool and whether to hide its heading.
+ * @param props The tool, heading visibility and phone layout.
  * @returns The tool's controls.
  */
-function ToolProperties({ tool, hideHeading }: { readonly tool: DrawingTool; readonly hideHeading: boolean }) {
+export function ToolProperties({
+  tool,
+  hideHeading,
+  phone = false,
+}: {
+  readonly tool: DrawingTool;
+  readonly hideHeading: boolean;
+  readonly phone?: boolean;
+}) {
   const style = useAnnotationUi((state) => state.styles[tool]);
   const setStyle = useAnnotationUi((state) => state.setStyle);
   return (
@@ -124,26 +138,35 @@ function ToolProperties({ tool, hideHeading }: { readonly tool: DrawingTool; rea
             {TOOL_NAMES[tool]} tool
           </h3>
         )}
-        <p className="text-sm text-muted">{TOOL_HINTS[tool]}</p>
+        <p className="text-sm text-muted">
+          {phone && tool === "sign" ? "Tap a signature to place it on the page." : TOOL_HINTS[tool]}
+        </p>
       </div>
-      {tool === "sign" && <SignatureList />}
-      {tool === "image" && <ImagePicker />}
-      <StyleControls fields={TOOL_FIELDS[tool]} style={style} onChange={(patch) => setStyle(tool, patch)} />
+      {tool === "sign" && <SignatureList phone={phone} />}
+      {tool === "image" && <ImagePicker phone={phone} />}
+      <StyleControls
+        phone={phone}
+        fields={TOOL_FIELDS[tool]}
+        style={style}
+        onChange={(patch) => setStyle(tool, patch)}
+      />
     </section>
   );
 }
 
 /**
  * Style controls for the selected annotation. Each change is one undoable edit.
- * @param props The selection and whether to hide its heading.
+ * @param props The selection, heading visibility and phone layout.
  * @returns Its controls, or a note when it cannot be changed.
  */
-function SelectedProperties({
+export function SelectedProperties({
   selected,
   hideHeading,
+  phone = false,
 }: {
   readonly selected: SelectedAnnotation;
   readonly hideHeading: boolean;
+  readonly phone?: boolean;
 }) {
   const { session } = useEditorServices();
   const revision = useDocument((state) => annotationRevisionOf(state, selected.pageId));
@@ -164,6 +187,7 @@ function SelectedProperties({
     );
   }
 
+  /** @param patch The updated style fields. @returns Nothing. */
   const change = (patch: Partial<ToolStyle>) => {
     const after = { ...annotation, ...patch } as EditableAnnotation;
     session.dispatch((content) => editAnnotation(content, selected.pageId, annotation, after));
@@ -177,12 +201,13 @@ function SelectedProperties({
   return (
     <section className="grid gap-4" aria-labelledby={hideHeading ? undefined : "selected-properties-title"}>
       {title}
-      <StyleControls fields={FIELDS[annotation.kind]} style={style} onChange={change} />
+      <StyleControls phone={phone} fields={FIELDS[annotation.kind]} style={style} onChange={change} />
     </section>
   );
 }
 
 interface StyleControlsProps {
+  readonly phone: boolean;
   readonly fields: readonly StyleField[];
   readonly style: ToolStyle;
   onChange(patch: Partial<ToolStyle>): void;
@@ -193,13 +218,14 @@ interface StyleControlsProps {
  * @param props Which fields to show, the current style and the change callback.
  * @returns The controls.
  */
-function StyleControls({ fields, style, onChange }: StyleControlsProps) {
+function StyleControls({ phone, fields, style, onChange }: StyleControlsProps) {
   return (
     <>
       {fields.includes("color") && (
         <div className="grid gap-2">
           <span className="text-xs font-semibold text-muted">Colour</span>
           <ColorSwatches
+            phone={phone}
             label="Colour"
             swatches={SWATCHES}
             value={style.color}
@@ -209,6 +235,7 @@ function StyleControls({ fields, style, onChange }: StyleControlsProps) {
       )}
       {fields.includes("opacity") && (
         <RangeField
+          phone={phone}
           label="Opacity"
           value={style.opacity}
           min={0.1}
@@ -220,6 +247,7 @@ function StyleControls({ fields, style, onChange }: StyleControlsProps) {
       )}
       {fields.includes("lineWidth") && (
         <RangeField
+          phone={phone}
           label="Line width"
           value={style.lineWidth}
           min={0.5}
@@ -231,6 +259,7 @@ function StyleControls({ fields, style, onChange }: StyleControlsProps) {
       )}
       {fields.includes("fontSize") && (
         <RangeField
+          phone={phone}
           label="Font size"
           value={style.fontSize}
           min={8}

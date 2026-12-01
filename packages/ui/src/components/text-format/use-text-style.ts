@@ -38,7 +38,7 @@ const defaults: RunStyle = {
   underline: false,
 };
 
-interface DraftStyle {
+export interface DraftStyle {
   readonly pageId: string;
   readonly pageText: boolean;
   readonly text: string;
@@ -187,6 +187,24 @@ export function useTextStyleDraft(editor: LexicalEditor, pageId: string, base: R
   useLayoutEffect(() => connectTextStyleDraft(editor, pageId, base, pageText), [editor, pageId, base, pageText]);
 }
 
+/**
+ * Publishes a style source that is not a text editor (a selected paragraph) to the format controls.
+ * @param draft The source, or null to remove it.
+ * @returns Nothing.
+ */
+export function setStyleDraft(draft: DraftStyle | null): void {
+  useStyleStore.setState({ draft });
+}
+
+/**
+ * Removes a published style source, unless another has replaced it.
+ * @param apply The source's apply function, which identifies it.
+ * @returns Nothing.
+ */
+export function clearStyleDraft(apply: DraftStyle["apply"]): void {
+  if (useStyleStore.getState().draft?.apply === apply) useStyleStore.setState({ draft: null });
+}
+
 /** @param patch The changed tool defaults. @returns Nothing. */
 function setNextStyle(patch: Partial<RunStyle>): void {
   useStyleStore.setState(({ next }) => {
@@ -253,10 +271,10 @@ export function getNextTextStyle(pageId?: string, session?: DocumentSession): Ru
 /**
  * Rounds a PDF size for display in point-size controls.
  * @param size The exact size in points.
- * @returns The nearest tenth of a point.
+ * @returns The nearest half point, rounded up at the midpoint.
  */
 export function displayTextSize(size: number): number {
-  return Math.round(size * 10) / 10;
+  return Math.round(size * 2) / 2;
 }
 
 /**
@@ -266,5 +284,5 @@ export function displayTextSize(size: number): number {
  * @returns A size between 6 and 96 points.
  */
 export function stepTextSize(size: number | null, delta: -1 | 1): number {
-  return Math.max(6, Math.min(96, displayTextSize(size ?? getNextTextStyle().fontSize) + delta));
+  return Math.max(6, Math.min(96, displayTextSize(size ?? getNextTextStyle().fontSize) + delta * 0.5));
 }

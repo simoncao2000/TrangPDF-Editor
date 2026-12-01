@@ -10,3 +10,14 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: { title: "Pages", meta: "3 pages", children: "Choose a page to continue.", onDismiss: fn() },
 };
+
+export const PhoneLight: Story = {
+  ...Default,
+  args: { ...Default.args, closeLabel: "Close pages" },
+  globals: { theme: "light", viewport: { value: "phone" } },
+};
+
+export const PhoneDark: Story = {
+  ...PhoneLight,
+  globals: { theme: "dark", viewport: { value: "phone" } },
+};

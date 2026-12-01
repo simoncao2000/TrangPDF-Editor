@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 interface RangeFieldProps {
+  readonly phone?: boolean;
   readonly label: string;
   readonly value: number;
   readonly min: number;
@@ -18,7 +19,7 @@ interface RangeFieldProps {
  * @param props Label, range, the value and its formatting, and the commit callback.
  * @returns The label, the value and the slider.
  */
-export function RangeField({ label, value, min, max, step, format, onCommit }: RangeFieldProps) {
+export function RangeField({ phone, label, value, min, max, step, format, onCommit }: RangeFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // A new value from outside (another annotation selected, an undo) replaces the draft.
@@ -28,6 +29,7 @@ export function RangeField({ label, value, min, max, step, format, onCommit }: R
     setDraft(value);
   }
 
+  /** Commits the slider value after interaction. @returns Nothing. */
   const commit = () => {
     if (draft !== value) onCommit(draft);
   };
@@ -43,8 +45,9 @@ export function RangeField({ label, value, min, max, step, format, onCommit }: R
       </label>
       <input
         id={id}
+        aria-label={phone ? label : undefined}
         type="range"
-        className="range-field"
+        className={phone ? "range-field min-h-11" : "range-field"}
         style={{ ["--fill" as string]: `${fill}%` }}
         min={min}
         max={max}

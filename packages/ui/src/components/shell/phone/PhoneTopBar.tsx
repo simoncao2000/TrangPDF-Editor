@@ -1,4 +1,4 @@
-import { ChevronDown, Ellipsis, FileText, Save, type LucideIcon } from "lucide-react";
+import { ChevronDown, Menu, FileText, Save, type LucideIcon } from "lucide-react";
 import { useStore } from "zustand";
 import { useDocument, useEditorServices } from "../../../editor/hooks";
 import { useActions } from "../../../actions/use-actions";
@@ -50,7 +50,7 @@ export function PhoneTopBar() {
         dirty={dirty}
         onClick={() => commands.find((action) => action.id === "save")?.run()}
       />
-      <TopAction icon={Ellipsis} label="More" expanded={panel === "more"} onClick={() => openPanel("more")} />
+      <TopAction icon={Menu} label="Document menu" expanded={panel === "more"} onClick={() => openPanel("more")} />
     </header>
   );
 }
