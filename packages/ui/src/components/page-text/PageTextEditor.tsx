@@ -170,7 +170,9 @@ async function registerEditFonts(session: DocumentSession, pageId: string, runs:
  * @returns Whether the page faces have finished loading.
  */
 function useSourceFaces(session: DocumentSession, pageId: string, source: readonly TextRun[]): boolean {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(
+    () => !source.some(({ font }) => font?.kind === "embedded" && font.documentFontId),
+  );
   useEffect(() => {
     const controller = new AbortController();
     const activation = { session, pageId, signal: controller.signal };
@@ -190,12 +192,13 @@ function useSourceFaces(session: DocumentSession, pageId: string, source: readon
                 );
               }),
           );
-          if (!controller.signal.aborted) {
-            refreshTextStyle();
-            setReady(true);
-          }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .then(() => {
+          if (controller.signal.aborted) return;
+          refreshTextStyle();
+          setReady(true);
+        });
     }
     return () => {
       controller.abort();
@@ -405,6 +408,8 @@ function Draft({
             top: (box.height + 2 * PAD - height) / 2,
             paddingInline: PAD * inflate,
             fontSize: defaults.fontSize * scale * inflate,
+            // Keep the PDF ink visible while a focused draft waits for its source faces and is refitted.
+            opacity: facesReady ? undefined : 0,
             lineHeight: 1,
             fontFamily: FAMILIES[defaults.fontFamily].css,
           } as CSSProperties
