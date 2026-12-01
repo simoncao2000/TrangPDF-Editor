@@ -1,26 +1,19 @@
 import { expect, test } from "bun:test";
-import { clampFrameMove, pointerDelta } from "./frame-move";
+import { insetBox, pointerDelta } from "./frame-move";
 
-test("Escape restores the initial frame translation while editing stays active", () => {
-  const initial = { x: 4, y: 6 };
-  const dragged = clampFrameMove(
-    initial,
-    pointerDelta({ x: 20, y: 20 }, { x: 60, y: 60 }),
-    { left: 30, right: 130, top: 30, bottom: 90 },
-    { left: 0, right: 200, top: 0, bottom: 120 },
-  );
-  expect(dragged).toEqual({ x: 44, y: 36 });
-  // The drag cancellation path calls update(initial); the editor remains mounted and focused.
-  expect(initial).toEqual({ x: 4, y: 6 });
+test("pointerDelta is the displacement between two points", () => {
+  expect(pointerDelta({ x: 20, y: 20 }, { x: 60, y: 50 })).toEqual({ x: 40, y: 30 });
 });
 
-test("frame translation is clamped to the page edges", () => {
-  expect(
-    clampFrameMove(
-      { x: 0, y: 0 },
-      { x: -80, y: 80 },
-      { left: 10, right: 110, top: 10, bottom: 70 },
-      { left: 0, right: 120, top: 0, bottom: 80 },
-    ),
-  ).toEqual({ x: -10, y: 10 });
+test("insetBox removes the frame padding from every side", () => {
+  expect(insetBox({ left: 8, right: 108, top: 18, bottom: 48 }, 2)).toEqual({
+    left: 10,
+    right: 106,
+    top: 20,
+    bottom: 46,
+  });
+});
+
+test("insetBox with no inset returns the same bounds", () => {
+  expect(insetBox({ left: 1, right: 2, top: 3, bottom: 4 }, 0)).toEqual({ left: 1, right: 2, top: 3, bottom: 4 });
 });

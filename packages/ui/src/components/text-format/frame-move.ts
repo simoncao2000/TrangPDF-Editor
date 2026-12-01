@@ -6,21 +6,19 @@ export function pointerDelta(start: ScreenPoint, current: ScreenPoint): ScreenPo
 }
 
 /**
- * Keeps the frame inside its page while applying a pointer displacement.
- * @param initial The frame's translation before the drag.
- * @param delta The pointer displacement.
- * @param box The frame bounds at pointer down.
- * @param page The page bounds.
- * @returns The clamped translation.
+ * Shrinks a frame's rectangle to the text it wraps, so the text (not its padding) is what snaps.
+ * @param rect The frame bounds.
+ * @param inset How far the frame extends beyond the text on every side.
+ * @returns The text box.
  */
-export function clampFrameMove(
-  initial: ScreenPoint,
-  delta: ScreenPoint,
-  box: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
-  page: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
-): ScreenPoint {
+export function insetBox(
+  rect: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  inset: number,
+): Pick<DOMRect, "left" | "right" | "top" | "bottom"> {
   return {
-    x: initial.x + Math.max(page.left - box.left, Math.min(page.right - box.right, delta.x)),
-    y: initial.y + Math.max(page.top - box.top, Math.min(page.bottom - box.bottom, delta.y)),
+    left: rect.left + inset,
+    right: rect.right - inset,
+    top: rect.top + inset,
+    bottom: rect.bottom - inset,
   };
 }

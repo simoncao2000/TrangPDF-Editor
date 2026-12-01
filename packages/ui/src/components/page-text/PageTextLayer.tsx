@@ -1,3 +1,5 @@
+import { SnapGuides } from "../text-format/SnapGuides";
+import { TEXT_BASELINE_ATTRIBUTE, TEXT_LINE_ATTRIBUTE } from "../text-format/FrameEdges";
 import { onFrameBand } from "./frame-band";
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { commitPageDraft } from "./draft-commands";
@@ -40,7 +42,7 @@ import { ParagraphFrame } from "./ParagraphFrame";
 import { SelectedText } from "./SelectedText";
 import { useBlockSelection } from "./use-block-selection";
 import { useSelectText } from "./use-select-text";
-import { useTextDrag } from "./use-text-drag";
+import { screenBoxOf, useTextDrag } from "./use-text-drag";
 
 const NewTextEditor = lazy(async () => ({ default: (await import("../annotations/NewTextEditor")).NewTextEditor }));
 
@@ -110,6 +112,12 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const pendingCommit = useRef<Promise<void> | undefined>(undefined);
   const request = useRef(0);
+  /**
+   * @param lines The lines to move together.
+   * @param dx The horizontal PDF displacement.
+   * @param dy The vertical PDF displacement.
+   * @returns Nothing.
+   */
   const move = (lines: readonly PageTextObject[], dx: number, dy: number) =>
     session.dispatch((content) => movePageTextGroup(content, page.id, lines, { dx, dy }));
   const drag = useTextDrag(
@@ -123,6 +131,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
           else openLine(object, point);
         }
       : undefined,
+    objects,
   );
   const selectText = useSelectText(page.id, frame);
   // The page's fresh text (read after a move, as the page redraws) replaces the drag preview.
@@ -300,6 +309,10 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
               <ParagraphFrame
                 key={paragraph.id}
                 paragraph={paragraph}
+                {...{ [TEXT_LINE_ATTRIBUTE]: paragraph.id }}
+                {...{
+                  [TEXT_BASELINE_ATTRIBUTE]: lines.length === 1 ? screenBoxOf(lines[0]!, frame).baseline : undefined,
+                }}
                 text={lines.map((line) => line.text).join(" ")}
                 frame={frame}
                 hidden={hidden !== undefined && paragraph.lineIds.includes(hidden)}
@@ -328,7 +341,13 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                   bandPress.current = onBand ? paragraph.id : null;
                   // The touch-generated mouse event can focus the viewport after the draft has taken focus.
                   if (event.pointerType === "touch" && !onBand) event.preventDefault();
-                  drag.onPointerDown(event, lineUnder(event, paragraph), lines);
+                  const line = lineUnder(event, paragraph);
+                  const row = paragraph.lines.find(({ lineIds }) => lineIds.includes(line.id));
+                  const movingLines =
+                    selectedBlock === paragraph.id || onBand || !row
+                      ? lines
+                      : lines.filter(({ id }) => row.lineIds.includes(id));
+                  drag.onPointerDown(event, line, movingLines);
                 }}
                 onPointerMove={drag.onPointerMove}
                 onPointerUp={drag.onPointerUp}
@@ -351,6 +370,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
       {selectedBlock && !showPhoneBlock && (
         <BlockControls paragraphId={selectedBlock} pageId={page.id} revision={page.revision} />
       )}
+      {drag.guides && <SnapGuides guides={drag.guides} />}
       {tool === "select" && <SelectedText pageId={page.id} frame={frame} width={width} height={height} />}
       {at && tool === "select" && (
         <Suspense fallback={null}>

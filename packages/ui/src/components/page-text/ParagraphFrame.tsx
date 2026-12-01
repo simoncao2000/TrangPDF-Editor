@@ -2,8 +2,7 @@ import { pdfRectToScreen, type PageFrame, type PageTextParagraph } from "@pdf-ed
 import type { ComponentProps } from "react";
 import { TEXT_FRAME_CLASS, TEXT_FRAME_DASH } from "../text-format/frame-edge";
 
-/** Space between page text and its outline in Edit text mode, in CSS pixels. */
-export const OUTLINE_GAP = 2;
+import { TEXT_OUTLINE_GAP } from "../text-format/snap-guides";
 /** Longest text in a frame's accessible name. */
 const LABEL_LENGTH = 60;
 
@@ -46,10 +45,10 @@ export function ParagraphFrame({
       tabIndex={0}
       aria-label={`Edit text: ${text.slice(0, LABEL_LENGTH)}`}
       aria-description="Click to change a line, click the border to select the paragraph, drag or use the arrow keys to move"
-      x={box.left - OUTLINE_GAP}
-      y={box.top - OUTLINE_GAP}
-      width={box.width + 2 * OUTLINE_GAP}
-      height={box.height + 2 * OUTLINE_GAP}
+      x={box.left - TEXT_OUTLINE_GAP}
+      y={box.top - TEXT_OUTLINE_GAP}
+      width={box.width + 2 * TEXT_OUTLINE_GAP}
+      height={box.height + 2 * TEXT_OUTLINE_GAP}
       rx={2}
       pointerEvents="visible"
       className={[

@@ -209,7 +209,14 @@ function Draft({
   readonly source: readonly TextRun[];
   readonly defaults: RunStyle;
 }) {
-  const movement = useFrameMove();
+  const frameBaseline = source[0]?.baseline;
+  const movement = useFrameMove({
+    inset: PAD,
+    skip: object.id,
+    ...(frameBaseline
+      ? { baseline: pdfToScreen(frameBaseline, frame).y - pdfRectToScreen(object.bounds, frame).top + PAD }
+      : {}),
+  });
   const [editor] = useLexicalComposerContext();
   const { session } = useEditorServices();
   const overlay = useRef<HTMLDivElement>(null);
