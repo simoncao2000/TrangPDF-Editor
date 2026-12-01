@@ -38,7 +38,7 @@ const defaults: RunStyle = {
   underline: false,
 };
 
-interface DraftStyle {
+export interface DraftStyle {
   readonly pageId: string;
   readonly pageText: boolean;
   readonly text: string;
@@ -185,6 +185,24 @@ export function connectTextStyleDraft(
  */
 export function useTextStyleDraft(editor: LexicalEditor, pageId: string, base: RunStyle, pageText = false): void {
   useLayoutEffect(() => connectTextStyleDraft(editor, pageId, base, pageText), [editor, pageId, base, pageText]);
+}
+
+/**
+ * Publishes a style source that is not a text editor (a selected paragraph) to the format controls.
+ * @param draft The source, or null to remove it.
+ * @returns Nothing.
+ */
+export function setStyleDraft(draft: DraftStyle | null): void {
+  useStyleStore.setState({ draft });
+}
+
+/**
+ * Removes a published style source, unless another has replaced it.
+ * @param apply The source's apply function, which identifies it.
+ * @returns Nothing.
+ */
+export function clearStyleDraft(apply: DraftStyle["apply"]): void {
+  if (useStyleStore.getState().draft?.apply === apply) useStyleStore.setState({ draft: null });
 }
 
 /** @param patch The changed tool defaults. @returns Nothing. */

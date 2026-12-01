@@ -21,3 +21,14 @@ export const Light: Story = {
 };
 
 export const Dark: Story = { ...Light, globals: { theme: "dark", viewport: { value: "phone" } } };
+
+export const ParagraphLight: Story = {
+  ...Light,
+  args: { ...Light.args, onParagraph: fn(), paragraphOpen: true },
+};
+
+export const ParagraphDark: Story = {
+  ...ParagraphLight,
+  globals: { theme: "dark", viewport: { value: "phone" } },
+  args: { ...ParagraphLight.args, style: { ...textStyle, fontSize: null } },
+};

@@ -19,3 +19,12 @@ export function phoneFormatDock(keyboardInset: number, panelHeight: number | nul
 export function showPhoneFormatStrip(wide: boolean, anchored: boolean): boolean {
   return !wide && anchored;
 }
+
+/**
+ * @param coarse Whether the primary pointer is coarse.
+ * @param selectedParagraph The selected paragraph while Edit text is active and no line draft is open.
+ * @returns Whether to show the phone paragraph strip.
+ */
+export function showPhoneParagraphStrip(coarse: boolean, selectedParagraph: string | null): boolean {
+  return coarse && selectedParagraph !== null;
+}

@@ -15,7 +15,7 @@ export const Default: Story = {
         {/** @param page The sample page geometry. @returns The component on the page. */}
         {({ page, frame }) => (
           <TextObjectFixture pageId={page.id}>
-            {(object) => <DraggedText pageId={page.id} object={object} offset={{ x: 20, y: 12 }} frame={frame} />}
+            {(object) => <DraggedText pageId={page.id} objects={[object]} offset={{ x: 20, y: 12 }} frame={frame} />}
           </TextObjectFixture>
         )}
       </PageFixture>

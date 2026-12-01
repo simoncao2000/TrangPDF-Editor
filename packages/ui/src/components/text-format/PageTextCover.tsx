@@ -1,7 +1,10 @@
 import type { ComponentProps, CSSProperties } from "react";
 import { coverTransform } from "./cover-transform";
 
-interface PageTextCoverProps extends Pick<ComponentProps<"div">, "children" | "onKeyDownCapture" | "style"> {
+interface PageTextCoverProps extends Pick<
+  ComponentProps<"div">,
+  "children" | "onKeyDownCapture" | "onPointerDownCapture" | "onClickCapture" | "style"
+> {
   background: string;
   width: number;
   height: number;

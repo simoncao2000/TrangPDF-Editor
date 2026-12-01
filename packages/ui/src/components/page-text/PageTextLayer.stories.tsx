@@ -69,3 +69,13 @@ export const HighlightedLine: Story = {
     </EditorFixture>
   ),
 };
+
+export const PhoneEditTextLight: Story = {
+  ...Default,
+  globals: { theme: "light", viewport: { value: "phone" } },
+};
+
+export const PhoneEditTextDark: Story = {
+  ...PhoneEditTextLight,
+  globals: { theme: "dark", viewport: { value: "phone" } },
+};

@@ -19,3 +19,13 @@ export const PhoneDark: Story = {
   ...PhoneLight,
   globals: { theme: "dark", viewport: { value: "phone" } },
 };
+
+export const PhoneWithParagraph: Story = {
+  globals: { theme: "light", viewport: { value: "phone" } },
+  args: { ...Default.args, onParagraph: fn() },
+};
+
+export const PhoneWithParagraphDark: Story = {
+  ...PhoneWithParagraph,
+  globals: { theme: "dark", viewport: { value: "phone" } },
+};

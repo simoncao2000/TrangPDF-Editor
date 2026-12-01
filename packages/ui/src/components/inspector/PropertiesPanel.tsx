@@ -15,6 +15,8 @@ import { usePageAnnotations } from "../annotations/use-page-annotations";
 import { ColorSwatches } from "../primitives/ColorSwatches";
 import { PaperBoat } from "../primitives/PaperBoat";
 import { RangeField } from "../primitives/RangeField";
+import { useMediaQuery, WIDE_LAYOUT_QUERY } from "../../hooks/use-media-query";
+import { ParagraphSection } from "../text-format/ParagraphControls";
 import { TextProperties } from "../text-format/TextProperties";
 import { useHasTextDraft } from "../text-format/use-text-style";
 
@@ -87,10 +89,12 @@ export function PropertiesPanel({ hideHeading = false }: { readonly hideHeading?
   const selected = useAnnotationUi((state) => state.selected);
   const tool = useAnnotationUi((state) => state.tool);
   const hasDraft = useHasTextDraft();
+  const wide = useMediaQuery(WIDE_LAYOUT_QUERY);
   if (tool === "editText") {
     return (
-      <div className="min-w-0">
+      <div className="grid min-w-0 gap-6">
         <TextProperties hideHeading={hideHeading} />
+        {wide && <ParagraphSection hideHeading={hideHeading} />}
         {!hasDraft && <p className="mt-2 text-sm text-muted">Select a line to change its formatting.</p>}
       </div>
     );

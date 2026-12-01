@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { createDocumentSession, movePageText, pdfRectToScreen, type PageFrame } from "@pdf-editor/core";
+import { createDocumentSession, movePageTextGroup, pdfRectToScreen, type PageFrame } from "@pdf-editor/core";
 import { corpusFile, createTestEngine } from "../../../../core/src/testing/fixtures";
 import type { PointerEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -65,7 +65,7 @@ test("an Edit text frame opens at the release point on click and moves without o
   function Harness() {
     drag = useTextDrag(
       frame,
-      (line, dx, dy) => session.dispatch((content) => movePageText(content, page, line, { dx, dy })),
+      (lines, dx, dy) => session.dispatch((content) => movePageTextGroup(content, page, lines, { dx, dy })),
       open,
     );
     return null;

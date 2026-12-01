@@ -4,7 +4,7 @@ import { createDocumentSession } from "../document/document-session";
 import type { EngineClient } from "../engine/engine-client";
 import { corpusFile, createTestEngine } from "../testing/fixtures";
 import { rotatePages } from "../document/commands";
-import { addPageText, editPageText, movePageText } from "./page-text-commands";
+import { addPageText, editPageText, movePageText, movePageTextGroup } from "./page-text-commands";
 
 let engine: EngineClient;
 
@@ -152,6 +152,33 @@ describe("page text in a session", () => {
     expect((await session.textObjectAt(pageId, FIRST_LINE))?.bounds).toEqual(line.bounds);
     session.redo();
     expect(await session.textObjectAt(pageId, FIRST_LINE)).toBeNull();
+  });
+
+  it("moves several lines as one history step", async () => {
+    const session = createDocumentSession(engine);
+    await session.load({ name: "Tide.pdf", bytes: corpusFile("text.pdf") });
+    const pageId = session.store.getState().pages[0]!.id;
+    const second = { x: 90, y: 504 };
+    session.dispatch((content) =>
+      addPageText(content, pageId, [{ text: "Low tide at noon", origin: { x: 72, y: 500 } }], {
+        fontSize: 14,
+        color: { r: 0, g: 0, b: 0 },
+        angle: 0,
+      }),
+    );
+    const lines = [(await session.textObjectAt(pageId, FIRST_LINE))!, (await session.textObjectAt(pageId, second))!];
+
+    session.dispatch((content) => movePageTextGroup(content, pageId, lines, { dx: 20, dy: -100 }));
+    await session.settled();
+    expect(session.store.getState().undoLabel).toBe("Move text");
+    expect(await session.textObjectAt(pageId, FIRST_LINE)).toBeNull();
+    expect(await session.textObjectAt(pageId, second)).toBeNull();
+
+    session.undo();
+    await session.settled();
+    expect(session.store.getState().undoLabel).toBe("Add text");
+    expect((await session.textObjectAt(pageId, FIRST_LINE))?.bounds).toEqual(lines[0]!.bounds);
+    expect((await session.textObjectAt(pageId, second))?.bounds).toEqual(lines[1]!.bounds);
   });
 
   it("deletes a line when all of its text is removed, with undo", async () => {

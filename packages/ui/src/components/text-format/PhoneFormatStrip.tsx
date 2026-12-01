@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Minus, Plus } from "lucide-react";
+import { Check, ChevronDown, List, Minus, Plus } from "lucide-react";
 import type { FormatPanel } from "./FormatBar";
 import { colorHex, displayFont, type RunStyle } from "./text-runs";
 import { displayTextSize, stepTextSize, type TextStyle } from "./use-text-style";
@@ -9,6 +9,8 @@ interface PhoneFormatStripProps {
   onPanel(panel: FormatPanel): void;
   onChange(patch: Partial<RunStyle>): void;
   onDone(): void;
+  readonly paragraphOpen?: boolean;
+  onParagraph?(): void;
 }
 
 const BUTTON =
@@ -20,7 +22,15 @@ const BUTTON =
  * @param props Active formatting and actions for the edited text.
  * @returns The phone formatting toolbar.
  */
-export function PhoneFormatStrip({ style, panel, onPanel, onChange, onDone }: PhoneFormatStripProps) {
+export function PhoneFormatStrip({
+  style,
+  panel,
+  onPanel,
+  onChange,
+  onDone,
+  paragraphOpen,
+  onParagraph,
+}: PhoneFormatStripProps) {
   const font = displayFont(style);
   const size = style.fontSize === null ? null : displayTextSize(style.fontSize);
   return (
@@ -28,7 +38,9 @@ export function PhoneFormatStrip({ style, panel, onPanel, onChange, onDone }: Ph
       role="toolbar"
       aria-label="Text formatting"
       onMouseDown={(event) => event.preventDefault()}
-      className="flex min-h-12 items-center overflow-x-auto border-y border-divider bg-toolbar px-1 text-sm text-ink"
+      className={`flex min-h-12 items-center overflow-x-auto border-y border-divider bg-toolbar text-sm text-ink ${
+        onParagraph ? "" : "px-1"
+      }`}
     >
       <button
         type="button"
@@ -55,7 +67,9 @@ export function PhoneFormatStrip({ style, panel, onPanel, onChange, onDone }: Ph
         </button>
         <output
           aria-label={size === null ? "Mixed sizes" : `Font size ${size} points`}
-          className="grid h-11 w-9 place-items-center text-xs font-semibold tabular-nums"
+          className={`grid h-11 place-items-center text-xs font-semibold tabular-nums ${
+            onParagraph && size !== null ? "w-7" : "w-9"
+          }`}
         >
           {size ?? "Mixed"}
         </output>
@@ -102,6 +116,18 @@ export function PhoneFormatStrip({ style, panel, onPanel, onChange, onDone }: Ph
           style={{ backgroundColor: style.color ? colorHex(style.color) : undefined }}
         />
       </button>
+      {onParagraph && (
+        <button
+          type="button"
+          aria-label="Paragraph options"
+          aria-haspopup="dialog"
+          aria-expanded={paragraphOpen}
+          onClick={onParagraph}
+          className={BUTTON}
+        >
+          <List aria-hidden="true" className="size-5" />
+        </button>
+      )}
       <button type="button" aria-label="Done" onClick={onDone} className={`${BUTTON} text-signal`}>
         <Check aria-hidden="true" className="size-5" />
       </button>

@@ -40,9 +40,10 @@ for (const { name, line, baseline, embedded } of fixtures) {
       await palette(page, ">Edit text");
       const target = page.getByRole("button", { name: line }).first();
       const canvas = await rendered(page, 1);
-      const pdf = await pdfInk(target);
+      const pdf = await pdfInk(target, name === "fonts-truetype-subset");
       expect(pdf.right).toBeGreaterThan(pdf.left);
-      await target.tap({ position: { x: 12, y: 8 } });
+      const frame = (await target.boundingBox())!;
+      await target.tap({ position: { x: 12, y: frame.height / 2 } });
       const root = page.getByRole("textbox", { name: "Page text" });
       await expect(root).toBeFocused();
       await expect(root.locator("[data-lexical-text]").first()).toBeVisible();
@@ -80,10 +81,9 @@ for (const { name, line, baseline, embedded } of fixtures) {
           await desktop.goto("/app");
           await openPdf(desktop, corpus(name + ".pdf"));
           await palette(desktop, ">Edit text");
-          await desktop
-            .getByRole("button", { name: line })
-            .first()
-            .dblclick({ position: { x: 12, y: 8 } });
+          const desktopTarget = desktop.getByRole("button", { name: line }).first();
+          const desktopFrame = (await desktopTarget.boundingBox())!;
+          await desktopTarget.dblclick({ position: { x: 12, y: desktopFrame.height / 2 } });
           const desktopRoot = desktop.getByRole("textbox", { name: "Page text" });
           await expect(desktopRoot).toBeFocused();
           await expect.poll(async () => (await draftInk(desktopRoot)).opacity).toBe("1");
@@ -98,12 +98,51 @@ for (const { name, line, baseline, embedded } of fixtures) {
   }
 }
 
+test("phone gestures format a selected paragraph and restore the tool dock", async ({ page }) => {
+  await page.goto("/app");
+  await openPdf(page, corpus("fonts-standard14.pdf"));
+  await palette(page, ">Edit text");
+
+  const target = page.getByRole("button", { name: "Edit text: Courier", exact: true }).first();
+  const frame = (await target.boundingBox())!;
+  await target.tap({ position: { x: 1, y: frame.height / 2 } });
+  await expect(target).toHaveAttribute("aria-pressed", "true");
+
+  const strip = page.getByRole("toolbar", { name: "Text formatting" });
+  const dock = page.getByRole("toolbar", { name: "Tools", exact: true });
+  await expect(strip).toBeVisible();
+  await expect(dock).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Page text" })).toBeHidden();
+
+  await strip.getByRole("button", { name: "Bold" }).tap();
+  await expect(strip.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+  await strip.getByRole("button", { name: "Paragraph options" }).tap();
+  const paragraph = page.getByRole("dialog", { name: "Paragraph options" });
+  await expect(paragraph.getByRole("button", { name: "Align centre" })).toBeVisible();
+  await expect(paragraph.getByRole("button", { name: "Increase line spacing" })).toBeVisible();
+  await expect(paragraph.getByRole("button", { name: "Increase space before" })).toBeVisible();
+  await expect(paragraph.getByRole("button", { name: "Increase space after" })).toBeVisible();
+
+  await strip.getByRole("button", { name: "Text colour" }).tap();
+  const colour = page.getByRole("dialog", { name: "Text colour" });
+  await expect(colour).toBeVisible();
+  await expect(strip).toBeHidden();
+  await colour.getByRole("button", { name: "Back to paragraph formatting" }).tap();
+  await expect(paragraph).toBeVisible();
+
+  await strip.getByRole("button", { name: "Done" }).tap();
+  await expect(target).toHaveAttribute("aria-pressed", "false");
+  await expect(strip).toBeHidden();
+  await expect(dock).toBeVisible();
+});
+
 /**
  * @param target The edit target enclosing the PDF line.
+ * @param firstFragment Whether to isolate the first colour in the multi-font fixture's shared frame.
  * @returns Horizontal canvas ink edges relative to the page.
  */
-function pdfInk(target: Locator) {
-  return target.evaluate((node) => {
+function pdfInk(target: Locator, firstFragment: boolean) {
+  return target.evaluate((node, isolate) => {
     const rect = node.getBoundingClientRect();
     const surface = node.closest("[data-page]")!.querySelector("canvas")!;
     const pageRect = surface.getBoundingClientRect();
@@ -117,12 +156,13 @@ function pdfInk(target: Locator) {
     let right = -1;
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i + 3]! < 128 || Math.min(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!) > 180) continue;
+      if (isolate && pixels[i + 1]! - pixels[i]! < 14) continue;
       const col = (i / 4) % width;
       left = Math.min(col, left);
       right = Math.max(col, right);
     }
     return { left: (x + left) / density, right: (x + right + 1) / density };
-  });
+  }, firstFragment);
 }
 
 /**

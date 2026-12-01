@@ -1,4 +1,4 @@
-import { ChevronDown, Minus, Plus } from "lucide-react";
+import { AlignLeft, ChevronDown, Minus, Plus } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { colorHex, displayFont } from "./text-runs";
 import { displayTextSize, stepTextSize, TEXT_STYLE_TOGGLES, type FormatToggle, type TextStyle } from "./use-text-style";
@@ -11,6 +11,8 @@ interface FormatBarProps {
   onPanel(panel: FormatPanel, trigger: HTMLButtonElement): void;
   onSize(size: number): void;
   onToggle(format: FormatToggle): void;
+  /** Opens the paragraph options; shows a Paragraph button on the phone strip when given. */
+  onParagraph?(): void;
 }
 
 const BUTTON =
@@ -22,7 +24,7 @@ const BUTTON =
  * @param props The selection's style and formatting actions.
  * @returns A formatting toolbar.
  */
-export function FormatBar({ style, panel, onPanel, onSize, onToggle }: FormatBarProps) {
+export function FormatBar({ style, panel, onPanel, onSize, onToggle, onParagraph }: FormatBarProps) {
   const [active, setActive] = useState(0);
   const family = displayFont(style);
 
@@ -128,6 +130,18 @@ export function FormatBar({ style, panel, onPanel, onSize, onToggle }: FormatBar
           style={{ backgroundColor: style.color ? colorHex(style.color) : undefined }}
         />
       </button>
+      {onParagraph && (
+        <button
+          type="button"
+          {...focus(7)}
+          className={`${BUTTON} hidden max-lg:grid`}
+          aria-label="Paragraph options"
+          aria-haspopup="dialog"
+          onClick={onParagraph}
+        >
+          <AlignLeft className="size-4" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
