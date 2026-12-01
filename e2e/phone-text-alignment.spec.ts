@@ -1,0 +1,167 @@
+import { expect, test, type Locator } from "playwright/test";
+import { corpus, openPdf, palette, rendered } from "./helpers";
+
+const fixtures = [
+  { name: "fonts-truetype-subset", line: /^Edit text: Harbour/, baseline: 152, embedded: true },
+  { name: "fonts-standard14", line: /^Edit text: Courier$/, baseline: 62, embedded: false },
+  { name: "fonts-cid-unicode", line: /^Edit text: Tiếng/, baseline: 152, embedded: true },
+] as const;
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+for (const { name, line, baseline, embedded } of fixtures) {
+  for (const zoom of [0.5, 1]) {
+    test(`phone gestures align PDF text in ${name} at ${zoom * 100}%`, async ({
+      page,
+      browser,
+      browserName,
+      baseURL,
+    }) => {
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+      await page.addInitScript(() => {
+        const load = FontFace.prototype.load;
+        const gate = new Promise<void>((resolve) => {
+          window.addEventListener("release-test-fonts", () => resolve(), { once: true });
+        });
+        /** @returns The face after the test allows document fonts to load. */
+        FontFace.prototype.load = async function () {
+          if (this.family.startsWith("pdf-face-document-")) await gate;
+          return load.call(this);
+        };
+      });
+      await page.goto("/app");
+      await openPdf(page, corpus(name + ".pdf"));
+      for (const step of [0.5, 0.75, 1].filter((step) => step <= zoom)) {
+        await palette(page, ">Zoom in");
+        await expect
+          .poll(async () => (await page.locator("[data-page-canvas]").first().boundingBox())?.width)
+          .toBe(816 * step);
+      }
+      await palette(page, ">Edit text");
+      const target = page.getByRole("button", { name: line }).first();
+      const canvas = await rendered(page, 1);
+      const pdf = await pdfInk(target);
+      expect(pdf.right).toBeGreaterThan(pdf.left);
+      await target.tap({ position: { x: 12, y: 8 } });
+      const root = page.getByRole("textbox", { name: "Page text" });
+      await expect(root).toBeFocused();
+      await expect(root.locator("[data-lexical-text]").first()).toBeVisible();
+      /**
+       * @param draft The measured editor glyph bounds.
+       * @returns Signed offsets from the PDF line, in CSS pixels.
+       */
+      const offset = (draft: Awaited<ReturnType<typeof draftInk>>) => ({
+        left: draft.left - pdf.left,
+        right: draft.right - pdf.right,
+        baseline: draft.baseline - (baseline * zoom * 4) / 3,
+      });
+      if (embedded) {
+        const pending = await draftInk(root);
+        console.log(name, zoom, "pending", offset(pending), pending.faces, pending.opacity);
+        expect(pending.faces).toEqual([]);
+        expect(pending.size).toBeGreaterThanOrEqual(16);
+        expect.soft(pending.opacity).toBe("0");
+      }
+      await page.evaluate(() => window.dispatchEvent(new Event("release-test-fonts")));
+      await expect.poll(async () => (await draftInk(root)).opacity).toBe("1");
+      const draft = await draftInk(root);
+      if (embedded && browserName === "webkit") expect(draft.faces).toHaveLength(1);
+      const deltas = offset(draft);
+      console.log(name, zoom, "ready", deltas, draft.size, draft.family);
+      expect(draft.size).toBeGreaterThanOrEqual(16);
+      for (const delta of Object.values(deltas)) expect.soft(Math.abs(delta)).toBeLessThanOrEqual(1);
+      await expect(canvas).toBeVisible();
+
+      if (zoom === 1) {
+        const desktop = await browser.newPage({ baseURL, viewport: { width: 1280, height: 900 } });
+        try {
+          await desktop.goto("/app");
+          await openPdf(desktop, corpus(name + ".pdf"));
+          await palette(desktop, ">Edit text");
+          await desktop
+            .getByRole("button", { name: line })
+            .first()
+            .dblclick({ position: { x: 12, y: 8 } });
+          const desktopRoot = desktop.getByRole("textbox", { name: "Page text" });
+          await expect(desktopRoot).toBeFocused();
+          await expect.poll(async () => (await draftInk(desktopRoot)).opacity).toBe("1");
+          const reference = await draftInk(desktopRoot);
+          expect(draft.family).toEqual(reference.family);
+          expect(draft.faces).toEqual(reference.faces);
+        } finally {
+          await desktop.close();
+        }
+      }
+    });
+  }
+}
+
+/**
+ * @param target The edit target enclosing the PDF line.
+ * @returns Horizontal canvas ink edges relative to the page.
+ */
+function pdfInk(target: Locator) {
+  return target.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const surface = node.closest("[data-page]")!.querySelector("canvas")!;
+    const pageRect = surface.getBoundingClientRect();
+    const density = surface.width / pageRect.width;
+    const x = Math.max(0, Math.floor((rect.left - pageRect.left) * density));
+    const y = Math.max(0, Math.floor((rect.top - pageRect.top) * density));
+    const width = Math.ceil(rect.width * density);
+    const height = Math.ceil(rect.height * density);
+    const pixels = surface.getContext("2d")!.getImageData(x, y, width, height).data;
+    let left = width;
+    let right = -1;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3]! < 128 || Math.min(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!) > 180) continue;
+      const col = (i / 4) % width;
+      left = Math.min(col, left);
+      right = Math.max(col, right);
+    }
+    return { left: (x + left) / density, right: (x + right + 1) / density };
+  });
+}
+
+/**
+ * @param root The focused Lexical contenteditable.
+ * @returns The draft ink edges and baseline relative to the page, and the current fonts.
+ */
+function draftInk(root: Locator) {
+  return root.evaluate((node) => {
+    const surface = node.closest("[data-page]")!.querySelector("canvas")!.getBoundingClientRect();
+    const context = document.createElement("canvas").getContext("2d")!;
+    const pieces = Array.from(node.querySelectorAll<HTMLElement>("[data-lexical-text]"));
+    const ink = pieces.map((piece) => {
+      const css = getComputedStyle(piece);
+      context.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const range = document.createRange();
+      range.selectNodeContents(piece);
+      const rect = range.getBoundingClientRect();
+      const metrics = context.measureText(piece.textContent!);
+      const scale = rect.width / metrics.width;
+      return {
+        left: rect.left - surface.left - metrics.actualBoundingBoxLeft * scale,
+        right: rect.left - surface.left + metrics.actualBoundingBoxRight * scale,
+        family: css.fontFamily,
+      };
+    });
+    const marker = document.createElement("span");
+    marker.style.display = "inline-block";
+    node.querySelector("p")!.append(marker);
+    const baseline = marker.getBoundingClientRect().top - surface.top;
+    marker.remove();
+    return {
+      left: Math.min(...ink.map(({ left }) => left)),
+      right: Math.max(...ink.map(({ right }) => right)),
+      baseline,
+      size: parseFloat(getComputedStyle(node).fontSize),
+      family: ink.map(({ family }) => family),
+      faces: [...document.fonts]
+        .filter(({ family, status }) => status === "loaded" && family.startsWith("pdf-face-document-"))
+        .map(({ family }) => family),
+      opacity: getComputedStyle(node.closest("[data-page-text-editor]")!.querySelector("[style*=--pdf-text-scale]")!)
+        .opacity,
+    };
+  });
+}
