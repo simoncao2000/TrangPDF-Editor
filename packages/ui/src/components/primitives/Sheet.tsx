@@ -1,8 +1,10 @@
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, type PointerEvent, type ReactNode } from "react";
 
 interface SheetProps {
   readonly title: string;
   readonly meta?: string;
+  readonly closeLabel?: string;
   readonly onDismiss: () => void;
   readonly children: ReactNode;
 }
@@ -13,7 +15,7 @@ interface SheetProps {
  * @param props Title, optional header metadata, the dismiss handler and the content.
  * @returns The open sheet.
  */
-export function Sheet({ title, meta, onDismiss, children }: SheetProps) {
+export function Sheet({ title, meta, closeLabel, onDismiss, children }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const drag = useRef<{ id: number; y: number; time: number } | null>(null);
@@ -84,8 +86,12 @@ export function Sheet({ title, meta, onDismiss, children }: SheetProps) {
     >
       <button
         type="button"
-        aria-label="Done"
-        className="mx-auto mt-2 block h-1 w-10 touch-none rounded-pill bg-line"
+        aria-label={closeLabel ? "Dismiss sheet" : "Done"}
+        className={
+          closeLabel
+            ? "mx-auto grid size-11 touch-none place-items-center after:h-1 after:w-9 after:rounded-pill after:bg-line"
+            : "mx-auto mt-2 block h-1 w-10 touch-none rounded-pill bg-line"
+        }
         onClick={() => {
           if (!swiped.current) onDismiss();
           swiped.current = false;
@@ -96,10 +102,20 @@ export function Sheet({ title, meta, onDismiss, children }: SheetProps) {
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
       />
-      <div className="flex items-baseline justify-between gap-2 px-5 pt-3 pb-2">
+      <div className={`flex justify-between gap-2 px-5 pb-2 ${closeLabel ? "items-center" : "items-baseline pt-3"}`}>
         <h2 id={titleId} className="min-w-0 truncate font-hand text-xl font-normal">
           {title}
         </h2>
+        {closeLabel && (
+          <button
+            type="button"
+            aria-label={closeLabel}
+            onClick={onDismiss}
+            className="grid size-11 shrink-0 place-items-center rounded-pill bg-surface active:bg-pressed"
+          >
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        )}
         {meta && <span className="shrink-0 text-xs text-muted tabular-nums">{meta}</span>}
       </div>
       <div className="max-h-[70dvh] overflow-y-auto px-3 pb-4">{children}</div>
