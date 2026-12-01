@@ -4,6 +4,7 @@ const production = process.env.E2E_PROD === "1";
 
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: "**/*.spec.ts",
   outputDir: "e2e/results/artifacts",
   reporter: process.env.CI ? [["html", { open: "never" }]] : "list",
   workers: 1,

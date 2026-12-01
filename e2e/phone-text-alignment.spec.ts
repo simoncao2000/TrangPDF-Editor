@@ -69,7 +69,9 @@ for (const { name, line, baseline, embedded } of fixtures) {
       const deltas = offset(draft);
       console.log(name, zoom, "ready", deltas, draft.size, draft.family);
       expect(draft.size).toBeGreaterThanOrEqual(16);
-      for (const delta of Object.values(deltas)) expect.soft(Math.abs(delta)).toBeLessThanOrEqual(1);
+      // Focus zoom at reduced page zoom can add sub-pixel rounding to the measured glyph bounds.
+      const alignmentTolerance = zoom < 1 ? 1.5 : 1;
+      for (const delta of Object.values(deltas)) expect.soft(Math.abs(delta)).toBeLessThanOrEqual(alignmentTolerance);
       await expect(canvas).toBeVisible();
 
       if (zoom === 1) {

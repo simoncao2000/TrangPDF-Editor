@@ -110,7 +110,7 @@ export function Sheet({ title, meta, closeLabel, onDismiss, children }: SheetPro
           <button
             type="button"
             aria-label={closeLabel}
-            onClick={onDismiss}
+            onClick={() => onDismiss()}
             className="grid size-11 shrink-0 place-items-center rounded-pill bg-surface active:bg-pressed"
           >
             <X className="size-5" aria-hidden="true" />
