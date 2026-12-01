@@ -236,7 +236,7 @@ test("1000 pages, scroll and zoom", async ({ page }, info) => {
   expect.soft(Math.max(timing.maxFrameMs, timing.maxTaskMs)).toBeLessThanOrEqual(500);
 });
 
-test("phone gestures, tool card, page menu and tap-to-sign", async ({ page }, info) => {
+test("phone gestures, markup popover, page menu and tap-to-sign", async ({ page }, info) => {
   await openPdf(page, corpus("three-pages.pdf"));
   const paper = await rendered(page);
   const toolbar = page.getByRole("toolbar", { name: "Tools" });
@@ -249,9 +249,16 @@ test("phone gestures, tool card, page menu and tap-to-sign", async ({ page }, in
   expect([(await bounds(header)).height, (await bounds(toolbar)).height]).toEqual(heights);
   await palette(page, ">Fit page");
   await palette(page, ">Draw");
-  await page.getByLabel("Collapse options").tap();
-  await page.getByRole("button", { name: /^Expand/ }).tap();
-  await expect(page.getByLabel("Collapse options")).toBeVisible();
+  const drawKey = toolbar.getByRole("button", { name: /^Draw/ });
+  await expect(drawKey).toHaveAttribute("aria-pressed", "true");
+  const markupKey = toolbar.getByRole("button", { name: /^Markup/ });
+  await markupKey.tap();
+  await expect(markupKey).toHaveAttribute("aria-pressed", "true");
+  await markupKey.tap();
+  const popover = page.getByRole("dialog", { name: /style$/ });
+  await expect(popover.getByRole("slider", { name: "Opacity" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
   await palette(page, ">Organize pages");
   const tile = page.locator("[data-page-tile]").first();
   const touch = await tile.evaluateHandle((target) => {
