@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
-import { EditorFixture } from "../../../stories/fixtures";
+import { expect, within } from "storybook/test";
+import { EditorFixture, PageFixture } from "../../../stories/fixtures";
+import { mark } from "../../../stories/sample-data";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { PhoneTools } from "./PhoneTools";
 
 const meta = {
   title: "Shell/PhoneTools",
   component: PhoneTools,
-  globals: { viewport: { value: "phone" } },
   /** @returns Cleanup restoring the tool selection after the story. */
   beforeEach: () => {
     const previous = useAnnotationUi.getState();
@@ -20,80 +20,94 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  args: { showTray: true },
-  /** @param args The component props. @returns The component in the routed editor. */
-  render: (args) => (
+  globals: { theme: "light", viewport: { value: "phone" } },
+  /** @returns The tool dock in a positioned editor. */
+  render: () => (
     <EditorFixture sample="text" path="/">
-      <PhoneTools {...args} />
+      <div className="relative h-dvh">
+        <PhoneTools />
+      </div>
     </EditorFixture>
   ),
-};
-
-export const ToolCard: Story = {
-  ...Default,
-  /** @param context The rendered toolbar. @returns After checking the active tool and its restored card. */
+  /** @param context The dock and its interactions. @returns After verifying the two-tap markup interaction. */
   play: async ({ canvas, userEvent }) => {
-    const draw = await canvas.findByRole("button", { name: /^Draw/ });
-    await userEvent.click(draw);
-    await canvas.findByRole("region", { name: "Draw" });
-    await userEvent.click(draw);
-    await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
-    await expect(draw).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(draw);
-    await canvas.findByRole("region", { name: "Draw" });
-  },
-};
-
-export const CollapseOptions: Story = {
-  ...Default,
-  /** @param context The rendered toolbar. @returns After collapsing and reopening the options card. */
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Draw/ }));
-    await canvas.findByRole("region", { name: "Draw" });
-    await userEvent.click(canvas.getByRole("button", { name: "Collapse options" }));
-    await canvas.findByRole("button", { name: /Expand Draw tool card/ });
-    await userEvent.click(canvas.getByRole("button", { name: /Expand Draw tool card/ }));
-    await canvas.findByRole("region", { name: "Draw" });
-  },
-};
-
-export const MenuOpen: Story = {
-  ...Default,
-  /** @param context The rendered toolbar. @returns After checking menu dismissal and reopening it. */
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Draw/ }));
-    await canvas.findByRole("region", { name: "Draw" });
-    const markup = canvas.getByRole("button", { name: /^Markup/ });
+    const markup = await canvas.findByRole("button", { name: /^Markup/ });
     await userEvent.click(markup);
-    await canvas.findByRole("menu", { name: "Markup" });
-    await expect(canvas.queryByRole("region")).toBeNull();
+    await expect(markup).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.queryByRole("dialog")).toBeNull();
     await userEvent.click(markup);
-    await canvas.findByRole("region", { name: "Draw" });
-    await userEvent.click(markup);
-    await canvas.findByRole("menu", { name: "Markup" });
+    await canvas.findByRole("dialog", { name: /style$/ });
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.queryByRole("dialog")).toBeNull();
+    await expect(markup).toHaveFocus();
+
+    const draw = canvas.getByRole("button", { name: /^Draw/ });
+    await userEvent.click(draw);
+    await userEvent.click(draw);
+    const drawing = canvas.getByRole("dialog", { name: "Draw style" });
+    await expect(within(drawing).getByRole("slider", { name: "Line width" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    const note = canvas.getByRole("button", { name: /^Note/ });
+    await userEvent.click(note);
+    await userEvent.click(note);
+    await expect(within(canvas.getByRole("dialog", { name: "Note style" })).getByRole("radiogroup")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(canvas.getByRole("button", { name: "More tools" }));
+    await userEvent.click(canvas.getByRole("menuitemradio", { name: "Shapes" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Shapes:/ }));
+    const shapes = canvas.getByRole("dialog", { name: /style$/ });
+    await userEvent.selectOptions(within(shapes).getByRole("combobox", { name: "Shape tool" }), "circle");
+    await userEvent.click(canvas.getByRole("button", { name: /^Shapes: Ellipse/ }));
+    await expect(canvas.getByRole("dialog", { name: "Ellipse style" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(canvas.getByRole("button", { name: "More tools" }));
+    await userEvent.click(canvas.getByRole("menuitemradio", { name: "Image" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Image/ }));
+    const image = canvas.getByRole("dialog", { name: "Image options" });
+    await expect(within(image).getByRole("button", { name: "Choose image…" })).toBeVisible();
+    await expect(within(image).getByRole("checkbox", { name: "Keep proportions when resizing" })).toBeVisible();
   },
 };
 
-export const CollapsedChip: Story = {
-  ...Default,
-  /** @param context The rendered toolbar. @returns After collapsing the open card by starting a page gesture. */
+export const Dark: Story = { ...Default, globals: { theme: "dark", viewport: { value: "phone" } } };
+
+export const SelectedAnnotation: Story = {
+  globals: { theme: "light", viewport: { value: "phone" } },
+  /** @returns The dock with a selectable highlight from the fixture document. */
+  render: () => (
+    <EditorFixture sample="highlighted" path="/">
+      <div className="relative h-dvh">
+        <PageFixture>
+          {({ page }) => (
+            <button
+              type="button"
+              className="min-h-11"
+              onClick={() => useAnnotationUi.getState().select({ pageId: page.id, id: mark.id })}
+            >
+              Select highlight
+            </button>
+          )}
+        </PageFixture>
+        <PhoneTools />
+      </div>
+    </EditorFixture>
+  ),
+  /** @param context The dock and its interactions. @returns After opening the selected highlight's properties. */
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Draw/ }));
-    await canvas.findByRole("region", { name: "Draw" });
-    window.dispatchEvent(new Event("phone-page-gesture"));
-    await canvas.findByRole("button", { name: /Expand Draw tool card/ });
+    await userEvent.click(await canvas.findByRole("button", { name: "Select highlight" }));
+    await userEvent.click(
+      within(canvas.getByRole("toolbar", { name: "Tools" })).getByRole("button", { name: /^Select/ }),
+    );
+    const sheet = await canvas.findByRole("dialog", { name: "Properties" });
+    await expect(await within(sheet).findByRole("heading", { name: "Highlight" })).toBeVisible();
+    await expect(within(sheet).getByRole("slider", { name: "Opacity" })).toBeVisible();
   },
 };
 
-export const SeeThrough: Story = {
-  ...Default,
-  /** @param context The rendered toolbar. @returns After a page gesture reaches the dock. */
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Draw/ }));
-    await canvas.findByRole("region", { name: "Draw" });
-    const bar = canvas.getByRole("toolbar");
-    const detail = { pointerId: 7, clientY: bar.getBoundingClientRect().top + 4 };
-    window.dispatchEvent(new CustomEvent("phone-page-gesture", { detail }));
-    await waitFor(() => expect(bar).toHaveClass("opacity-20"));
-  },
+export const SelectedAnnotationDark: Story = {
+  ...SelectedAnnotation,
+  globals: { theme: "dark", viewport: { value: "phone" } },
 };

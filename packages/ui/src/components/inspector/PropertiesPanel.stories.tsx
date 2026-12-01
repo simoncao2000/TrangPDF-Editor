@@ -2,6 +2,8 @@ import { PlacementFixture } from "../../../stories/PlacementFixture";
 import { dragSample, seedSignatures } from "../../../stories/signature-placement";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EditorFixture } from "../../../stories/fixtures";
+import { useAnnotationUi } from "../../state/annotation-store";
+import { setParagraphControls } from "../../state/paragraph-store";
 import { PropertiesPanel } from "./PropertiesPanel";
 
 const meta = { title: "Inspector/PropertiesPanel", component: PropertiesPanel } satisfies Meta<typeof PropertiesPanel>;
@@ -29,3 +31,26 @@ export const Signatures: Story = {
 };
 
 export const Dragging: Story = { ...Signatures, play: dragSample };
+
+export const SelectedParagraph: Story = {
+  beforeEach: () => {
+    useAnnotationUi.setState({ tool: "editText" });
+    setParagraphControls({
+      owner: "page-1",
+      alignment: "left",
+      spacing: { lineSpacing: 1.15, before: 0, after: 6 },
+      align: () => undefined,
+      space: () => undefined,
+    });
+    return () => {
+      setParagraphControls(null);
+      useAnnotationUi.setState({ tool: "select" });
+    };
+  },
+  /** @returns The Text and Paragraph sections for a selected paragraph. */
+  render: () => (
+    <EditorFixture sample="text" path="/">
+      <PropertiesPanel />
+    </EditorFixture>
+  ),
+};

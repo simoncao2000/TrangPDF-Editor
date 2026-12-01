@@ -1,60 +1,24 @@
-import { describe, expect, it } from "bun:test";
+import { expect, it } from "bun:test";
 import {
-  isPhoneTrayVisible,
+  groupKeyPlan,
   phoneBottomPadding,
   phoneChromeHeight,
   PHONE_SURFACE_INITIAL,
   phoneSurfaceReducer,
+  toolPopoverLeft,
 } from "./phone-surface";
 
-describe("phone tool surfaces", () => {
-  it("hides the tray while a menu is open and restores it on close", () => {
-    const open = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "open-menu", id: "markup" });
-    expect(isPhoneTrayVisible(open, true, "draw")).toBe(false);
-    const closed = phoneSurfaceReducer(open, { type: "close-menu" });
-    expect(isPhoneTrayVisible(closed, true, "draw")).toBe(true);
-  });
-
-  it("shows the picked tool card after a menu closes", () => {
-    const open = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "open-menu", id: "markup" });
-    const picked = phoneSurfaceReducer(open, { type: "pick-tool" });
-    expect(picked.menuId).toBeNull();
-    expect(isPhoneTrayVisible(picked, true, "highlight")).toBe(true);
-  });
-
-  it("toggles an active tool card without changing the tool", () => {
-    const hidden = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "tap-active-tool" });
-    expect(isPhoneTrayVisible(hidden, true, "draw")).toBe(false);
-    const shown = phoneSurfaceReducer(hidden, { type: "tap-active-tool" });
-    expect(isPhoneTrayVisible(shown, true, "draw")).toBe(true);
-  });
-
-  it("ends closed after two quick taps on a group key", () => {
-    const opened = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "open-menu", id: "markup" });
-    const closed = phoneSurfaceReducer(opened, { type: "close-menu" });
-    expect(closed.menuId).toBeNull();
-  });
-
-  it("collapses on a page gesture and expands on request", () => {
-    const collapsed = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "page-gesture" });
-    expect(collapsed.trayCollapsed).toBe(true);
-    const expanded = phoneSurfaceReducer(collapsed, { type: "expand" });
-    expect(expanded.trayCollapsed).toBe(false);
-  });
-
-  it("collapses options without changing the active tool card", () => {
-    const collapsed = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "collapse" });
-    expect(collapsed.trayCollapsed).toBe(true);
-    expect(collapsed.menuId).toBeNull();
-    expect(isPhoneTrayVisible(collapsed, true, "draw")).toBe(true);
-  });
+it("closes the dock popover when a tool is picked or a text draft starts", () => {
+  const open = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "open-menu", id: "Markup" });
+  expect(open.menuId).toBe("Markup");
+  expect(phoneSurfaceReducer(open, { type: "close-menu" }).menuId).toBeNull();
+  expect(phoneSurfaceReducer(open, { type: "pick-tool" }).menuId).toBeNull();
+  expect(phoneSurfaceReducer(open, { type: "draft-started" }).menuId).toBeNull();
 });
 
-it("reserves the card, chip or bar alone with their gaps", () => {
-  expect(phoneChromeHeight(600, 532, 380)).toBe(220);
-  expect(phoneChromeHeight(600, 532, 488)).toBe(112);
+it("reserves the tool dock with its bottom gap", () => {
   expect(phoneChromeHeight(600, 532)).toBe(68);
-  expect(phoneBottomPadding(8, "112px")).toBe("calc(8px + 112px)");
+  expect(phoneBottomPadding(8, "68px")).toBe("calc(8px + 68px)");
 });
 
 it("fades within the gesture band and restores on exit or release", () => {
@@ -66,3 +30,23 @@ it("fades within the gesture band and restores on exit or release", () => {
   expect(inside.seeThrough).toBe(true);
   expect(phoneSurfaceReducer(inside, { type: "gesture-end" }).seeThrough).toBe(false);
 });
+
+it("activates the remembered markup tool before toggling its popover", () => {
+  expect(groupKeyPlan(false, false)).toEqual({ pick: true, openMenu: false });
+  expect(groupKeyPlan(false, true)).toEqual({ pick: true, openMenu: false });
+  expect(groupKeyPlan(true, false)).toEqual({ pick: false, openMenu: true });
+  expect(groupKeyPlan(true, true)).toEqual({ pick: false, openMenu: false });
+});
+
+it("can still open the Shapes menu on the first tap", () => {
+  expect(groupKeyPlan(false, false, true)).toEqual({ pick: true, openMenu: true });
+});
+
+/** Checks the centered position and both viewport boundaries. @returns Nothing. */
+function checkToolPopoverPosition() {
+  expect(toolPopoverLeft(195, 244, 390, 8)).toBe(73);
+  expect(toolPopoverLeft(52, 244, 390, 8)).toBe(8);
+  expect(toolPopoverLeft(338, 244, 390, 8)).toBe(138);
+}
+
+it("centres a tool popover when it fits and clamps it near either edge", checkToolPopoverPosition);

@@ -21,6 +21,7 @@ interface Hsv {
 interface ColourPickerProps {
   readonly color: string | null;
   readonly pageColors: readonly string[];
+  readonly customOnly?: boolean;
   onChange(color: string): void;
 }
 
@@ -69,7 +70,7 @@ function unit(value: number): number {
  * @param props The current colour, page palette and change handler.
  * @returns The colour controls.
  */
-export function ColourPicker({ color, pageColors, onChange }: ColourPickerProps) {
+export function ColourPicker({ color, pageColors, onChange, customOnly }: ColourPickerProps) {
   const [hsv, setHsv] = useState(() => toHsv(color ?? "#000000"));
   const [hex, setHex] = useState(color?.toUpperCase() ?? "");
   const valid = parseHex(hex) !== null;
@@ -104,7 +105,7 @@ export function ColourPicker({ color, pageColors, onChange }: ColourPickerProps)
 
   return (
     <div className="grid gap-3">
-      {!!pageColors.length && (
+      {!customOnly && !!pageColors.length && (
         <Swatches
           title="In this PDF"
           items={pageColors.map((value) => [value.toUpperCase(), value])}
@@ -112,7 +113,7 @@ export function ColourPicker({ color, pageColors, onChange }: ColourPickerProps)
           onChange={selectHex}
         />
       )}
-      <InkSwatches color={color} onChange={selectHex} />
+      {!customOnly && <InkSwatches color={color} onChange={selectHex} />}
       <div className="grid gap-2">
         <p className="text-xs font-semibold text-muted">Any colour</p>
         <button
@@ -166,7 +167,7 @@ export function ColourPicker({ color, pageColors, onChange }: ColourPickerProps)
           <input
             aria-label="Hex colour"
             aria-invalid={!valid}
-            className="h-8 min-w-0 flex-1 rounded-xs border border-line bg-surface px-2 tabular-nums max-lg:h-11"
+            className="h-8 min-w-0 flex-1 rounded-xs border border-line bg-surface px-2 tabular-nums max-lg:h-11 max-lg:text-base"
             placeholder={color === null ? "Mixed" : undefined}
             value={hex}
             onChange={(event) => selectHex(event.currentTarget.value)}

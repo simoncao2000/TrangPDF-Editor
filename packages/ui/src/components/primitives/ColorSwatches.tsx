@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 
 interface ColorSwatchesProps {
+  readonly phone?: boolean;
   readonly label: string;
   readonly swatches: readonly { readonly name: string; readonly color: Rgb }[];
   /** The current colour; a colour that matches no swatch leaves none checked. */
@@ -34,10 +35,11 @@ function luminance({ r, g, b }: Rgb): number {
  * @param props Label, swatches, the current colour and the change callback.
  * @returns A radiogroup.
  */
-export function ColorSwatches({ label, swatches, value, onChange }: ColorSwatchesProps) {
+export function ColorSwatches({ phone, label, swatches, value, onChange }: ColorSwatchesProps) {
   const groupRef = useRef<HTMLDivElement>(null);
   const checked = swatches.findIndex((swatch) => sameColor(swatch.color, value));
 
+  /** @param event The swatch keyboard event. @returns Nothing. */
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -48,7 +50,13 @@ export function ColorSwatches({ label, swatches, value, onChange }: ColorSwatche
   };
 
   return (
-    <div ref={groupRef} role="radiogroup" aria-label={label} className="flex flex-wrap gap-2" onKeyDown={onKeyDown}>
+    <div
+      ref={groupRef}
+      role="radiogroup"
+      aria-label={label}
+      className={phone ? "flex flex-wrap gap-0.5" : "flex flex-wrap gap-2"}
+      onKeyDown={onKeyDown}
+    >
       {swatches.map((swatch, index) => {
         const isChecked = index === checked;
         const { r, g, b } = swatch.color;
@@ -62,10 +70,10 @@ export function ColorSwatches({ label, swatches, value, onChange }: ColorSwatche
             title={swatch.name}
             tabIndex={isChecked || (checked === -1 && index === 0) ? 0 : -1}
             onClick={() => onChange(swatch.color)}
-            className={`grid size-7.5 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/14%)] transition-[transform,box-shadow] duration-(--duration-press) ease-out active:scale-[0.92] ${
+            className={`grid ${phone ? "size-11 border-8 border-raised" : "size-7.5"} place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/14%)] transition-[transform,box-shadow] duration-(--duration-press) ease-out active:scale-[0.92] ${
               isChecked ? "ring-2 ring-signal ring-offset-2 ring-offset-surface" : "hover:scale-105"
             }`}
-            style={{ backgroundColor: `rgb(${r} ${g} ${b})` }}
+            style={{ backgroundClip: phone ? "padding-box" : undefined, backgroundColor: `rgb(${r} ${g} ${b})` }}
           >
             <Check
               className={`size-3.5 transition-opacity duration-(--duration-press) ${isChecked ? "opacity-100" : "opacity-0"} ${luminance(swatch.color) > 0.5 ? "text-paper-ink" : "text-paper-field"}`}

@@ -27,17 +27,58 @@ function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+/** Wait, in milliseconds, after the window regains focus for a `change` to land before judging the picker closed. */
+const PICKER_FOCUS_SETTLE_MS = 1000;
+
 /**
- * Shows a classic file input and waits for a choice.
+ * Shows a classic file input and waits for a choice. The input lives in the document while open
+ * because iOS Safari can drop `change` events for inputs that were never attached. Cancel is not
+ * reported everywhere, so a focus that settles with no file is only trusted as a cancel on the
+ * second focus (or page hide); an early focus while the picker opens never ends the wait.
  * @returns The chosen file, or `null` if the user cancelled.
  */
-function pickWithInput(): Promise<File | null> {
+export function pickWithInput(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "application/pdf,.pdf";
-    input.addEventListener("change", () => resolve(input.files?.[0] ?? null), { once: true });
-    input.addEventListener("cancel", () => resolve(null), { once: true });
+    input.setAttribute("aria-hidden", "true");
+    input.tabIndex = -1;
+    Object.assign(input.style, { position: "fixed", opacity: "0", pointerEvents: "none", top: "0", left: "0" });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let sawEmptyFocus = false;
+
+    /**
+     * Detaches the input and settles the promise once.
+     * @param file The chosen file, or null.
+     * @returns Nothing.
+     */
+    const finish = (file: File | null): void => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pagehide", onHide);
+      input.remove();
+      resolve(file);
+    };
+    /** @returns Nothing. */
+    function onHide(): void {
+      finish(input.files?.[0] ?? null);
+    }
+    /** @returns Nothing. */
+    function onFocus(): void {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const file = input.files?.[0];
+        if (file) finish(file);
+        else if (sawEmptyFocus) finish(null);
+        else sawEmptyFocus = true;
+      }, PICKER_FOCUS_SETTLE_MS);
+    }
+    input.addEventListener("change", () => finish(input.files?.[0] ?? null), { once: true });
+    input.addEventListener("cancel", () => finish(null), { once: true });
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", onHide, { once: true });
+    document.body.append(input);
     input.click();
   });
 }

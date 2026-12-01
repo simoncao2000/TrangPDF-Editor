@@ -4,7 +4,7 @@ import { createEditorRouter } from "./router";
 import { closeViewPanel, openViewPanel, readView, setViewMode, writeView } from "./view-history";
 
 test("Back dismisses the panel, leaves organize, then follows the underlying history", async () => {
-  const history = createMemoryHistory({ initialEntries: ["/?previous=true", "/"] });
+  const history = createMemoryHistory({ initialEntries: ["/app/?previous=true", "/app/"] });
   const router = createEditorRouter(history);
 
   /**
@@ -17,7 +17,7 @@ test("Back dismisses the panel, leaves organize, then follows the underlying his
   }
 
   expect(await search()).toMatchObject({ mode: "read" });
-  expect(router.buildLocation({ to: "/", search: true, _includeValidateSearch: true }).href).toBe("/");
+  expect(router.buildLocation({ to: "/", search: true, _includeValidateSearch: true }).publicHref).toBe("/app/");
   setViewMode(history, "organize");
   openViewPanel(history, "comments");
   expect(await search()).toMatchObject({ mode: "organize", panel: "comments" });
@@ -27,11 +27,11 @@ test("Back dismisses the panel, leaves organize, then follows the underlying his
   history.back();
   expect(await search()).toEqual({ mode: "read", page: 1, zoom: "fit-width" });
   history.back();
-  expect(history.location.href).toBe("/?previous=true");
+  expect(history.location.href).toBe("/app/?previous=true");
 });
 
 test("the reader replaces its entry and panel dismissal navigates back", () => {
-  const history = createMemoryHistory({ initialEntries: ["/"] });
+  const history = createMemoryHistory({ initialEntries: ["/app/"] });
   const { history: editorHistory } = createEditorRouter(history);
   writeView(editorHistory, { ...readView(editorHistory), page: 3, zoom: 1.25 }, true);
   expect(history.length).toBe(1);
@@ -41,12 +41,12 @@ test("the reader replaces its entry and panel dismissal navigates back", () => {
   expect(history.length).toBe(2);
   expect(readView(editorHistory).panel).toBe("comments");
   closeViewPanel(editorHistory);
-  expect(history.location.href).toBe("/?page=3&zoom=1.25");
+  expect(history.location.href).toBe("/app/?page=3&zoom=1.25");
   expect(history.canGoBack()).toBe(false);
 });
 
 test("a palette action runs after the palette entry has been dismissed", () => {
-  const history = createMemoryHistory({ initialEntries: ["/"] });
+  const history = createMemoryHistory({ initialEntries: ["/app/"] });
   openViewPanel(history, "search");
 
   closeViewPanel(history, () => {
@@ -56,5 +56,5 @@ test("a palette action runs after the palette entry has been dismissed", () => {
 
   expect(readView(history)).toMatchObject({ mode: "organize" });
   history.back();
-  expect(history.location.href).toBe("/");
+  expect(history.location.href).toBe("/app/");
 });

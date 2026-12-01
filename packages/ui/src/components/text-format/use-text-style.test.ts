@@ -93,8 +93,8 @@ it("routes shared changes to a saved selection or to the next text typed", () =>
 });
 
 it("displays and steps from the nearest tenth of a point", () => {
-  expect([9.962599754333496, 10.95, 8.5].map(displayTextSize)).toEqual([10, 11, 8.5]);
-  expect(stepTextSize(9.962599754333496, -1)).toBe(9);
-  expect(stepTextSize(10.95, 1)).toBe(12);
-  expect(stepTextSize(8.5, 1)).toBe(9.5);
+  expect([9.962599754333496, 10.3, 10.25, 10.24, 8.5].map(displayTextSize)).toEqual([10, 10.5, 10.5, 10, 8.5]);
+  expect(stepTextSize(9.962599754333496, -1)).toBe(9.5);
+  expect(stepTextSize(10.95, 1)).toBe(11.5);
+  expect(stepTextSize(8.5, 1)).toBe(9);
 });

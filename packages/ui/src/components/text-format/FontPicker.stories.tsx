@@ -30,3 +30,13 @@ export const Default: Story = {
     </EditorFixture>
   ),
 };
+
+export const PhoneLight: Story = {
+  ...Default,
+  globals: { theme: "light", viewport: { value: "phone" } },
+};
+
+export const PhoneDark: Story = {
+  ...PhoneLight,
+  globals: { theme: "dark", viewport: { value: "phone" } },
+};

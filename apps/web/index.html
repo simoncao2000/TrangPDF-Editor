@@ -1,33 +1,487 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>TrangPDF</title>
-    <!-- Apply the saved theme before the first paint (key: THEME_STORAGE_KEY in packages/ui). -->
-    <script>
-      // Safari can ignore the viewport scale limit, including on sheets outside the viewer.
-      for (const name of ["gesturestart", "gesturechange"]) {
-        document.addEventListener(name, (event) => event.preventDefault(), { passive: false });
-      }
-      document.addEventListener(
-        "touchstart",
-        (event) => {
-          if (event.touches.length > 1) event.preventDefault();
-        },
-        { passive: false },
-      );
-      try {
-        var theme = localStorage.getItem("trangpdf-theme");
-        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-      } catch (error) {}
-    </script>
-    <meta name="description" content="Read PDFs on your device. Nothing is uploaded." />
+    <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)" data-theme-color="light" />
+    <meta name="theme-color" content="#202020" media="(prefers-color-scheme: dark)" data-theme-color="dark" />
+    <title>Free PDF editor that never uploads your files · TrangPDF</title>
+    <meta
+      name="description"
+      content="Edit PDFs for free in your browser: change the text, highlight, comment, fill forms, sign and reorder pages. Nothing is uploaded. Works on desktop and phone."
+    />
+    <link rel="canonical" href="__SITE_URL__/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TrangPDF" />
+    <meta property="og:title" content="Free PDF editor that never uploads your files · TrangPDF" />
+    <meta
+      property="og:description"
+      content="Edit PDFs for free in your browser: change the text, highlight, comment, fill forms, sign and reorder pages. Nothing is uploaded. Works on desktop and phone."
+    />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Free PDF editor that never uploads your files · TrangPDF" />
+    <meta
+      name="twitter:description"
+      content="Edit PDFs for free in your browser: change the text, highlight, comment, fill forms, sign and reorder pages. Nothing is uploaded. Works on desktop and phone."
+    />
+    <meta name="twitter:image" content="__SITE_URL__/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/landing/playpen-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/landing/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/src/landing/landing.css" />
   </head>
-  <body class="touch-manipulation">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body>
+    <header class="mast">
+      <nav class="wrap flex items-center" aria-label="Main">
+        <a class="brand" href="/" aria-label="TrangPDF home"
+          ><img src="/apple-touch-icon.png" width="28" height="28" alt="" />TrangPDF</a
+        >
+        <div class="contents max-[760px]:flex max-[760px]:w-full max-[760px]:flex-wrap max-[760px]:gap-x-4">
+          <a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#compare">Compare</a>
+          <a href="#faq">FAQ</a><a href="https://github.com/simoncao2000/TrangPDF-Editor">GitHub</a>
+        </div>
+        <div class="flex items-center gap-[30px] max-[760px]:-order-1 max-[760px]:gap-2">
+          <a class="editor-link" href="/app">Open the editor →</a>
+          <button
+            type="button"
+            data-theme-toggle
+            hidden
+            class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-(--text) hover:bg-(--surface-hover)"
+          >
+            <svg
+              class="size-[18px]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <g data-theme-icon="system">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M12 17v4M8 21h8" />
+              </g>
+              <g data-theme-icon="light">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"
+                />
+              </g>
+              <g data-theme-icon="dark">
+                <path
+                  d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803
+                    a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+                />
+              </g>
+            </svg>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <div class="intro">
+          <h1 id="headline"><span>Edit PDFs for free.</span> <span>Keep them yours.</span></h1>
+          <p class="sub">
+            Organise pages, highlight, fill forms, sign, and even retype the text itself, right in your browser. Your
+            files never leave your device.
+          </p>
+          <div class="actions">
+            <button class="pill" type="button" data-open>Open a PDF</button
+            ><span>or drop one anywhere on this page</span>
+          </div>
+          <ul class="facts flex flex-wrap justify-center">
+            <li>Free</li>
+            <li>No account</li>
+            <li>Nothing uploaded</li>
+            <li>Desktop &amp; phone</li>
+          </ul>
+        </div>
+        <div class="wrap shot-entrance">
+          <div class="shot-enter">
+            <div id="tilt">
+              <div id="hero-shot" class="shot">
+                <picture>
+                  <source
+                    type="image/avif"
+                    srcset="/landing/edit-text-wide-dark-1x.avif 1x, /landing/edit-text-wide-dark-2x.avif 2x" />
+                  <source
+                    type="image/webp"
+                    srcset="/landing/edit-text-wide-dark-1x.webp 1x, /landing/edit-text-wide-dark-2x.webp 2x" />
+                  <img
+                    src="/landing/edit-text-wide-dark-1x.webp"
+                    width="1120"
+                    height="700"
+                    alt="Editing the words of Headland Coast Walk in TrangPDF"
+                    fetchpriority="high"
+                    decoding="async"
+                /></picture>
+                <span class="demo-highlight" aria-hidden="true"></span
+                ><span class="demo-word" aria-hidden="true"></span>
+                <div class="drop-frame">Drop to open</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="features" class="section">
+        <div class="wrap">
+          <h2 data-reveal>Everything a PDF needs. Nothing it doesn't.</h2>
+          <article class="feature">
+            <div>
+              <svg class="drawing" viewBox="0 0 120 106" role="img">
+                <title>A pencil resting on a text line</title>
+                <path
+                  pathLength="1"
+                  d="M18 77h80 M19 88h47 M46 70l5-16 44-39q3-3 6 0l6 7q2 3-1 6L62 67z M51 54l11 13 M89 21l12 13"
+                />
+              </svg>
+              <h3 data-reveal>Change the words, not just cover them.</h3>
+              <p data-reveal="copy">
+                Click any line and retype it. TrangPDF writes real PDF text in the document's own font, so the edit
+                looks like it was always there.
+              </p>
+            </div>
+            <div class="crop shot" data-reveal="visual">
+              <picture>
+                <source
+                  type="image/avif"
+                  srcset="/landing/edit-text-crop-1x.avif 1x, /landing/edit-text-crop-2x.avif 2x"
+                />
+                <source
+                  type="image/webp"
+                  srcset="/landing/edit-text-crop-1x.webp 1x, /landing/edit-text-crop-2x.webp 2x"
+                />
+                <img
+                  src="/landing/edit-text-crop-1x.png"
+                  width="1531"
+                  height="800"
+                  alt="Text editing tools beside a selected paragraph"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+          </article>
+          <article class="feature">
+            <div>
+              <svg class="drawing" viewBox="0 0 120 106" role="img">
+                <title>A highlighter</title>
+                <path
+                  pathLength="1"
+                  d="M20 80l10-12 9 8-13 7z M30 67l8-11 14 12-10 10z M38 55l38-42q3-3 6 0l15 13q3 3 0 6L55 70z M69 23l21 19 M18 89h54"
+                />
+              </svg>
+              <h3 data-reveal>Mark it up. Talk it through.</h3>
+              <p data-reveal="copy">
+                Highlight, underline, draw, or stick a note anywhere. Every mark can hold a comment thread, with bold,
+                italic and colour when a point needs it.
+              </p>
+            </div>
+            <div class="crop shot" data-reveal="visual">
+              <picture>
+                <source
+                  type="image/avif"
+                  srcset="/landing/comments-crop-1x.avif 1x, /landing/comments-crop-2x.avif 2x"
+                />
+                <source
+                  type="image/webp"
+                  srcset="/landing/comments-crop-1x.webp 1x, /landing/comments-crop-2x.webp 2x"
+                />
+                <img
+                  src="/landing/comments-crop-1x.png"
+                  width="1680"
+                  height="612"
+                  alt="A highlighted passage and open comment thread"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+          </article>
+          <article class="feature">
+            <div>
+              <svg class="drawing" viewBox="0 0 120 106" role="img">
+                <title>A pen finishing a signature</title>
+                <path
+                  pathLength="1"
+                  d="M12 80q13-18 17-13t-7 18q17-17 17-11t9-2q-2 6 15 4 M62 71l4-16 37-40q3-3 6 0l5 5q3 3 0 6L76 67z M66 55l10 12 M96 22l12 12"
+                />
+              </svg>
+              <h3 data-reveal>Fill it in. Sign it. Send it.</h3>
+              <p data-reveal="copy">
+                Type into forms and tick the boxes, then draw or type your signature and drag it onto the page. Flatten
+                everything into the page when you export a copy.
+              </p>
+            </div>
+            <div class="crop shot" data-reveal="visual">
+              <picture>
+                <source
+                  type="image/avif"
+                  srcset="/landing/form-signed-crop-1x.avif 1x, /landing/form-signed-crop-2x.avif 2x"
+                />
+                <source
+                  type="image/webp"
+                  srcset="/landing/form-signed-crop-1x.webp 1x, /landing/form-signed-crop-2x.webp 2x"
+                />
+                <img
+                  src="/landing/form-signed-crop-1x.png"
+                  width="1680"
+                  height="868"
+                  alt="A signed form with its fields panel open"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+          </article>
+          <article class="feature">
+            <div>
+              <svg class="drawing" viewBox="0 0 120 106" role="img">
+                <title>Three stacked pages and a curved arrow</title>
+                <path
+                  pathLength="1"
+                  d="M28 34l53-10 11 52-54 10z M22 45l-3 3 12 46 52-9 M15 55l-4 2 13 44 48-8 M53 16q34-17 54 9 M108 13l1 15-15-1"
+                />
+              </svg>
+              <h3 data-reveal>Put the pages in order.</h3>
+              <p data-reveal="copy">
+                Drag to reorder, rotate, delete, extract, or merge in another PDF, from the page rail or the organise
+                view. Every change can be undone.
+              </p>
+            </div>
+            <div class="crop shot" data-reveal="visual">
+              <picture>
+                <source
+                  type="image/avif"
+                  srcset="/landing/organize-crop-1x.avif 1x, /landing/organize-crop-2x.avif 2x"
+                />
+                <source
+                  type="image/webp"
+                  srcset="/landing/organize-crop-1x.webp 1x, /landing/organize-crop-2x.webp 2x"
+                />
+                <img
+                  src="/landing/organize-crop-1x.png"
+                  width="760"
+                  height="332"
+                  alt="The organise toolbar and four page thumbnails, with two pages selected"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section id="privacy" class="section tint">
+        <div class="wrap prose">
+          <svg class="drawing" viewBox="0 0 120 106" role="img">
+            <title>A laptop with a locked screen</title>
+            <path
+              pathLength="1"
+              d="M20 25q0-3 4-3h72q4 0 4 4v49H20z M20 75l-10 9q-2 4 5 4h92q6 0 3-4l-10-9 M49 45h22v17H49z M54 45v-7a6 6 0 0 1 12 0v7 M60 52v4"
+            />
+          </svg>
+          <h2 data-reveal>Your file stays on your device.</h2>
+          <p data-reveal="copy">
+            Most free PDF sites upload your document to their servers before you can even rotate a page. TrangPDF opens,
+            edits and saves it right here, in your browser. There's no account, no upload, and nothing left behind when
+            you close the tab.
+          </p>
+          <ul>
+            <li data-reveal>
+              The engine is PDFium, the same library behind Chrome's PDF viewer, running on your device.
+            </li>
+            <li data-reveal>A strict security policy stops the page from talking to any other server.</li>
+            <li data-reveal>Password-protected files stay encrypted when you save them.</li>
+          </ul>
+        </div>
+      </section>
+      <section id="compare" class="section">
+        <div class="wrap">
+          <h2 data-reveal>How it compares.</h2>
+          <table>
+            <thead>
+              <tr data-reveal>
+                <td></td>
+                <th scope="col">TrangPDF</th>
+                <th scope="col">Typical free PDF sites</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-reveal>
+                <th scope="row">Your file is uploaded</th>
+                <td>No, it stays on your device</td>
+                <td>Yes, to their servers</td>
+              </tr>
+              <tr data-reveal>
+                <th scope="row">Account needed</th>
+                <td>No</td>
+                <td>Often, to download the result</td>
+              </tr>
+              <tr data-reveal>
+                <th scope="row">Edit the existing text</th>
+                <td>Yes, in the document's own font</td>
+                <td>Usually a box drawn on top, or a paid feature</td>
+              </tr>
+              <tr data-reveal>
+                <th scope="row">Limits and watermarks</th>
+                <td>None</td>
+                <td>Daily limits, watermarks or a paywall</td>
+              </tr>
+              <tr data-reveal>
+                <th scope="row">Works on your phone</th>
+                <td>Yes</td>
+                <td>Varies</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section tint">
+        <div class="wrap">
+          <h2 data-reveal>On your laptop. On your phone.</h2>
+          <p data-reveal="copy">
+            The same editor fits the screen you're on: a full workspace on a desktop, and on a phone a floating tool
+            bar, tool cards that fold away, and pinch to zoom.
+          </p>
+          <div class="devices" data-reveal="visual">
+            <div class="desktop shot">
+              <picture>
+                <source
+                  data-dark
+                  media="(prefers-color-scheme: dark)"
+                  type="image/avif"
+                  srcset="/landing/viewer-wide-dark-1x.avif 1x, /landing/viewer-wide-dark-2x.avif 2x" />
+                <source
+                  type="image/avif"
+                  srcset="/landing/viewer-wide-light-1x.avif 1x, /landing/viewer-wide-light-2x.avif 2x" />
+                <source
+                  data-dark
+                  media="(prefers-color-scheme: dark)"
+                  type="image/webp"
+                  srcset="/landing/viewer-wide-dark-1x.webp 1x, /landing/viewer-wide-dark-2x.webp 2x" />
+                <source
+                  type="image/webp"
+                  srcset="/landing/viewer-wide-light-1x.webp 1x, /landing/viewer-wide-light-2x.webp 2x" />
+                <img
+                  src="/landing/viewer-wide-light-1x.webp"
+                  width="896"
+                  height="560"
+                  alt="TrangPDF desktop workspace"
+                  loading="lazy"
+              /></picture>
+            </div>
+            <div class="phone shot">
+              <picture>
+                <source
+                  data-dark
+                  media="(prefers-color-scheme: dark)"
+                  type="image/avif"
+                  srcset="/landing/tool-card-narrow-dark-1x.avif 1x, /landing/tool-card-narrow-dark-2x.avif 2x" />
+                <source
+                  type="image/avif"
+                  srcset="/landing/viewer-narrow-light-1x.avif 1x, /landing/viewer-narrow-light-2x.avif 2x" />
+                <source
+                  data-dark
+                  media="(prefers-color-scheme: dark)"
+                  type="image/webp"
+                  srcset="/landing/tool-card-narrow-dark-1x.webp 1x, /landing/tool-card-narrow-dark-2x.webp 2x" />
+                <source
+                  type="image/webp"
+                  srcset="/landing/viewer-narrow-light-1x.webp 1x, /landing/viewer-narrow-light-2x.webp 2x" />
+                <img
+                  src="/landing/viewer-narrow-light-1x.webp"
+                  width="240"
+                  height="519"
+                  alt="TrangPDF touch workspace"
+                  loading="lazy"
+              /></picture>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <div class="wrap prose">
+          <svg class="drawing" viewBox="0 0 120 106" role="img">
+            <title>Code brackets around a page</title>
+            <path
+              pathLength="1"
+              d="M26 38L10 51l16 14 M94 38l16 13-16 14 M43 21h23l13 14v48H43z M66 21v15h13 M51 48h19 M51 57h19 M51 66h12"
+            />
+          </svg>
+          <h2 data-reveal>Built in the open.</h2>
+          <p data-reveal="copy">
+            PDFium, compiled to WebAssembly, does the PDF work in a background worker while React draws the editor.
+            Fonts are subset and embedded with only the letters you type. The whole thing is open source.
+          </p>
+          <a href="https://github.com/simoncao2000/TrangPDF-Editor" data-reveal="copy">View the code on GitHub →</a>
+        </div>
+      </section>
+      <section id="faq" class="section tint">
+        <div class="wrap prose">
+          <h2>Questions.</h2>
+          <details>
+            <summary>Is TrangPDF really free?</summary>
+            <p>Yes. Editing, signing, forms and page tools are all free, with no watermarks and no daily limits.</p>
+          </details>
+          <details>
+            <summary>Are my files uploaded anywhere?</summary>
+            <p>No. Your PDF is opened, edited and saved in your browser, on your device. It never reaches a server.</p>
+          </details>
+          <details>
+            <summary>Can I edit the text that's already in a PDF?</summary>
+            <p>
+              Yes. Click a line and retype it. TrangPDF keeps the document's own font when it has the letters you need,
+              and picks the closest match when it doesn't.
+            </p>
+          </details>
+          <details>
+            <summary>Can I sign a PDF?</summary>
+            <p>Yes. Draw or type your signature once, keep it on your device, and drag it onto any page.</p>
+          </details>
+          <details>
+            <summary>Can I merge PDFs or remove pages?</summary>
+            <p>Yes. Insert pages from another PDF, then reorder, rotate, delete or extract pages.</p>
+          </details>
+          <details>
+            <summary>Does it work on my phone?</summary>
+            <p>Yes, in Safari, Chrome and other modern browsers on iPhone and Android, with a layout made for touch.</p>
+          </details>
+          <details>
+            <summary>Is there a file size limit?</summary>
+            <p>Files up to 500 MB open in the browser. Larger files are blocked with a clear message.</p>
+          </details>
+        </div>
+      </section>
+      <section class="section">
+        <div class="wrap final">
+          <h2 data-reveal>Got a PDF to fix?</h2>
+          <div class="actions" data-reveal="copy">
+            <button class="pill" type="button" data-open>Open a PDF</button
+            ><span>or drop it here. Nothing is uploaded.</span>
+          </div>
+        </div>
+      </section>
+      <script type="module" src="/src/landing/content-motion.ts"></script>
+    </main>
+    <footer class="wrap flex flex-wrap items-center">
+      <a class="brand" href="/" aria-label="TrangPDF home"
+        ><img src="/apple-touch-icon.png" width="28" height="28" alt="" />TrangPDF</a
+      ><a href="#features">Features</a><a href="#privacy">Privacy</a>
+      <a href="https://github.com/simoncao2000/TrangPDF-Editor">GitHub</a><span>Made so your files stay yours.</span
+      ><small>© __YEAR__</small>
+    </footer>
+    <input id="file" type="file" accept="application/pdf,.pdf" hidden />
+    <p id="error" role="alert"></p>
+    <script type="module" src="/src/landing/main.ts"></script>
   </body>
 </html>

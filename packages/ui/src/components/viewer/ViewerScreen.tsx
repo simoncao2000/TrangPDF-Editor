@@ -16,9 +16,7 @@ interface ViewerScreenProps {
  */
 export function ViewerScreen({ narrow, dragging }: ViewerScreenProps) {
   return (
-    <div
-      className={`relative grid h-dvh grid-cols-[minmax(0,1fr)] bg-canvas ${narrow ? "grid-rows-[auto_minmax(0,1fr)_auto]" : "grid-rows-[auto_minmax(0,1fr)]"}`}
-    >
+    <div className="relative grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] bg-canvas">
       {narrow ? (
         <PhoneShell />
       ) : (

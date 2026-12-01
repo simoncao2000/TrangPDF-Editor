@@ -1,0 +1,80 @@
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+let port: number;
+let origin: string;
+let server: ReturnType<typeof spawn>;
+
+beforeAll(async () => {
+  const reservation = createServer();
+  await new Promise<void>((resolve) => reservation.listen(0, "127.0.0.1", resolve));
+  port = (reservation.address() as { port: number }).port;
+  await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
+  origin = `http://localhost:${port}`;
+  server = spawn("bun", ["e2e/serve-dist.ts"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore",
+  });
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const response = await fetch(origin);
+      if (response.ok) return;
+    } catch {
+      // The server has not bound its port yet.
+    }
+    await Bun.sleep(50);
+  }
+  throw new Error("serve-dist did not start");
+});
+
+afterAll(() => server?.kill());
+
+describe("production static server", () => {
+  test("merges wildcard and exact path headers", async () => {
+    const root = await fetch(origin);
+    expect(root.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    expect(root.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(root.headers.get("Cache-Control")).toBe("no-cache");
+
+    const index = await fetch(`${origin}/index.html`);
+    expect(index.headers.get("Cache-Control")).toBe("no-cache");
+    expect(index.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+
+    const asset = await fetch(`${origin}/assets/pdfium-BJ2Yip8Q.wasm`, { method: "HEAD" });
+    expect(asset.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(asset.headers.get("Content-Type")).toBe("application/wasm");
+  });
+
+  test("negotiates Brotli for PDFium and preserves its Wasm content type", async () => {
+    const url = `${origin}/assets/pdfium-BJ2Yip8Q.wasm`;
+    const compressed = await fetch(url, { headers: { "Accept-Encoding": "gzip, br" } });
+    const plain = await fetch(url, { headers: { "Accept-Encoding": "gzip, br;q=0" } });
+    expect(compressed.headers.get("Content-Encoding")).toBe("br");
+    expect(compressed.headers.get("Content-Type")).toBe("application/wasm");
+    expect(compressed.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(plain.headers.get("Content-Encoding")).toBeNull();
+    expect(plain.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(Number(compressed.headers.get("Content-Length"))).toBeLessThan(2_400_000);
+    expect(await compressed.arrayBuffer()).toEqual(await plain.arrayBuffer());
+  });
+
+  test("serves real files before applying the SPA fallback", async () => {
+    const asset = await fetch(`${origin}/favicon.svg`);
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get("Content-Type")).toContain("image/svg+xml");
+
+    expect(await (await fetch(origin)).text()).toContain('id="headline"');
+    for (const entry of ["/app", "/app/"]) {
+      const html = await (await fetch(origin + entry)).text();
+      expect(html).toContain('<meta name="robots" content="noindex"');
+    }
+    const route = await fetch(`${origin}/app/document`);
+    expect(route.status).toBe(200);
+    expect(await route.text()).toContain('<div id="root">');
+
+    const missing = await fetch(`${origin}/assets/not-present.js`);
+    expect(missing.status).toBe(404);
+  });
+});

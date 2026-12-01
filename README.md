@@ -236,7 +236,11 @@ bun install
 bun run dev
 ```
 
-Then open the address Vite prints, usually <http://localhost:5173>.
+Open the address Vite prints, usually <http://localhost:5173>. The public landing page is at `/`.
+Open `/app` for the editor, or choose a PDF on the landing page to open it locally in the editor.
+
+The landing page serves static HTML with canonical and social metadata, FAQ and software structured data,
+`robots.txt` and a sitemap. The editor requests `noindex`. Set `SITE_URL` when building for a custom domain.
 
 | Script              | What it does                              |
 | ------------------- | ----------------------------------------- |

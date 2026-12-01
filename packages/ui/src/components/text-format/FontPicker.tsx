@@ -33,6 +33,7 @@ interface FontPickerProps {
   readonly hasDraft: boolean;
   readonly pageText?: boolean;
   readonly wide: boolean;
+  readonly phonePanel?: boolean;
   readonly text: string;
   readonly style: TextStyle;
   onPick(patch: Partial<RunStyle>): void;
@@ -43,7 +44,8 @@ interface FontPickerProps {
  * @param props The active page, formatting selection and picker callback.
  * @returns The searchable font picker.
  */
-export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, style, onPick }: FontPickerProps) {
+export function FontPicker(props: FontPickerProps) {
+  const { pageId, hasDraft, pageText, wide, text, blockText, style, onPick, phonePanel } = props;
   const { session, fontFiles } = useEditorServices();
   const listId = useId();
   const [page, setPage] = useState<{ id: string; fonts: FontChoice[] }>();
@@ -179,9 +181,9 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
   };
 
   useEffect(() => {
-    search.current?.focus({ preventScroll: true });
+    if (!phonePanel) search.current?.focus({ preventScroll: true });
     return () => activation.current?.abort();
-  }, []);
+  }, [phonePanel]);
 
   useEffect(() => {
     let current = true;
@@ -249,7 +251,7 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
 
   const pageChoices = page?.id === pageId ? page.fonts : [];
   const block = blockText.replace(/[\r\n]/g, " ");
-  const sections = fontSections(pageChoices, recent, query, {
+  const sections = fontSections(pageChoices, phonePanel ? [] : recent, query, {
     text: sample,
     italic,
     documentCoverage: pageText
@@ -257,7 +259,7 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
         ? coverage.missing
         : new Map()
       : undefined,
-    device: canShowDevice ? (device ?? []) : [],
+    device: phonePanel ? undefined : canShowDevice ? (device ?? []) : [],
     files:
       files?.map((record): FontChoice => ({
         id: record.id,
@@ -267,7 +269,7 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
           chosenFont(record.id)?.css ?? (filePreviews.has(record.id) ? `pdf-file-preview-${record.id}` : undefined),
         local: { kind: "file", bytes: record.bytes },
       })) ?? [],
-  });
+  }).filter(({ title }) => !phonePanel || title !== "Standard PDF fonts");
   const enabled = sections.flatMap(({ rows }) => rows.filter(({ blocked }) => !blocked));
   const selected = enabled[active];
 
@@ -365,7 +367,7 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
   };
 
   return (
-    <div className="grid max-h-[min(460px,65dvh)] grid-rows-[auto_minmax(0,1fr)_auto]">
+    <div className={`grid grid-rows-[auto_minmax(0,1fr)_auto] ${phonePanel ? "min-h-0" : "max-h-[min(460px,65dvh)]"}`}>
       <label className="flex h-11 items-center gap-2 border-b border-divider px-3 text-sm text-muted">
         <Search aria-hidden="true" className="size-4" />
         <input
@@ -375,7 +377,7 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
           aria-controls={listId}
           aria-expanded="true"
           aria-activedescendant={selected ? `${listId}-${active}` : undefined}
-          className="min-w-0 flex-1 text-ink outline-none placeholder:text-muted"
+          className={`min-w-0 flex-1 text-ink outline-none placeholder:text-muted ${phonePanel ? "h-11 text-base" : ""}`}
           placeholder="Search fonts…"
           value={query}
           onChange={(event) => {
@@ -488,7 +490,7 @@ export function FontPicker({ pageId, hasDraft, pageText, wide, text, blockText, 
                       {font.local?.kind === "file" && (
                         <button
                           type="button"
-                          className="absolute inset-y-0 right-2 px-1 text-xs text-muted hover:text-ink"
+                          className="absolute inset-y-0 right-2 px-1 text-xs text-muted hover:text-ink max-lg:min-w-11"
                           aria-label={`Remove ${font.name}`}
                           disabled={busy}
                           onClick={() => void removeFile(font.id)}

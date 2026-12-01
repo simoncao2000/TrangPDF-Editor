@@ -7,13 +7,12 @@ import { fieldProgress } from "../forms/field-progress";
 import { FieldsPanel } from "../forms/FieldsPanel";
 import { useDocumentFields, type DocumentField } from "../forms/use-document-fields";
 import { useFieldNavigation } from "../forms/use-field-navigation";
-import { PropertiesPanel } from "../inspector/PropertiesPanel";
 import { OrganizeView } from "../organize/OrganizeView";
 import { Sheet } from "../primitives/Sheet";
+import { useHasTextDraft } from "../text-format/use-text-style";
 import { PageViewport } from "../viewer/PageViewport";
 import { FilesSheet } from "./phone/FilesSheet";
-import { MoreSheet } from "./phone/MoreSheet";
-import { PanelTabs } from "./phone/PanelTabs";
+import { PhoneDocumentMenu } from "./PhoneDocumentMenu";
 import { PhoneTopBar } from "./phone/PhoneTopBar";
 import { PhoneTools } from "./PhoneTools";
 
@@ -25,11 +24,12 @@ export function PhoneShell() {
   const status = useDocument((state) => state.status);
   const fileName = useDocument((state) => state.fileName);
   const pageCount = useDocument((state) => state.pages.length);
+  const hasDraft = useHasTextDraft();
   const currentPage = useViewer((state) => state.currentPage);
   const { mode, setMode } = useViewMode();
   const { panel, closePanel } = useOpenPanel();
   const { threads, count, message: commentMessage } = useDocumentThreads(panel === "comments");
-  const { fields, message: fieldMessage } = useDocumentFields(panel === "fields");
+  const { fields, message: fieldMessage } = useDocumentFields(panel === "fields" || panel === "more");
   const progress = fieldProgress(fields);
   const { open } = useFieldNavigation();
   const ready = status === "clean" || status === "dirty" || status === "saving";
@@ -57,7 +57,7 @@ export function PhoneShell() {
         ) : (
           <p className="grid place-items-center font-hand text-xl text-muted">Opening {fileName}…</p>
         )}
-        {ready && mode !== "organize" && pageCount > 0 && (
+        {ready && mode !== "organize" && !hasDraft && pageCount > 0 && (
           <span
             aria-label={`Page ${currentPage + 1} of ${pageCount}`}
             className="pointer-events-none absolute top-3 right-3 z-2 rounded-pill bg-raised/92 px-2.5 py-1 text-xs leading-[1.3] text-muted tabular-nums shadow-1 ring-1 ring-line"
@@ -65,12 +65,11 @@ export function PhoneShell() {
             {currentPage + 1} / {pageCount}
           </span>
         )}
-        {ready && <PhoneTools showTray={!panel} />}
+        {ready && <PhoneTools />}
       </div>
-      <PanelTabs threadCount={count} progress={fieldMessage ? undefined : progress} />
 
       {panel === "files" && <FilesSheet onClose={closePanel} />}
-      {panel === "more" && <MoreSheet />}
+      {panel === "more" && <PhoneDocumentMenu hasFields={fields.length > 0} />}
       {panel === "comments" && (
         <Sheet title={count === 0 ? "Comments" : `Comments · ${count}`} onDismiss={closePanel}>
           {commentMessage ? <p role="status">{commentMessage}</p> : <CommentsPanel threads={threads} />}
@@ -87,13 +86,6 @@ export function PhoneShell() {
           ) : (
             <FieldsPanel fields={fields} validate={false} headingHidden onOpenField={visitField} />
           )}
-        </Sheet>
-      )}
-      {panel === "properties" && (
-        <Sheet title="Properties" onDismiss={closePanel}>
-          <div className="px-2">
-            <PropertiesPanel />
-          </div>
         </Sheet>
       )}
     </>

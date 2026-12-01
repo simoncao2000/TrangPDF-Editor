@@ -11,6 +11,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   args: { narrow: false },
+  parameters: {
+    docs: { description: { story: "The first page draws at fit width as soon as the viewport is measured." } },
+  },
   /** @param args The component props. @returns The component in the routed editor. */
   render: (args) => (
     <EditorFixture sample="text" path="/">
@@ -20,13 +23,14 @@ export const Default: Story = {
 };
 
 export const Phone: Story = {
+  globals: { theme: "light", viewport: { value: "phone" } },
   args: { narrow: true },
   /** @param args The viewport props. @returns A phone viewport with live floating tools. */
   render: (args) => (
     <EditorFixture sample="text" path="/">
       <div className="relative grid h-full min-h-0 max-w-sm">
         <PageViewport {...args} />
-        <PhoneTools showTray />
+        <PhoneTools />
       </div>
     </EditorFixture>
   ),
@@ -47,3 +51,5 @@ export const Zoomed: Story = {
     </EditorFixture>
   ),
 };
+
+export const PhoneDark: Story = { ...Phone, globals: { theme: "dark", viewport: { value: "phone" } } };

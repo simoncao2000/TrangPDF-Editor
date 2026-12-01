@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     Object.defineProperty(window, "showSaveFilePicker", { value: undefined });
     Object.defineProperty(window, "showOpenFilePicker", { value: undefined });
   });
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page).toHaveTitle("TrangPDF");
 });
 
@@ -44,7 +44,7 @@ function compact(text: string) {
 test("text round trip", async ({ page }, info) => {
   for (const name of ["latex-spaces", "fonts-truetype-subset", "fonts-cid-unicode", "fonts-standard14"]) {
     await test.step(name, async () => {
-      await page.goto("/");
+      await page.goto("/app");
       const source = corpus(name + ".pdf");
       await openPdf(page, source);
       await palette(page, ">Edit text");
@@ -57,7 +57,7 @@ test("text round trip", async ({ page }, info) => {
       expect(extracted).toContain(first);
       const path = info.outputPath(name + "-saved.pdf");
       await download(page, path);
-      await page.goto("/");
+      await page.goto("/app");
       await openPdf(page, path);
       await palette(page, ">Edit text");
       expect(compact(await layer(page))).toBe(original.replace(first, word));
@@ -120,7 +120,7 @@ test("flatten export in Quick Look and the app", async ({ page }, info) => {
   expect(pdf.annotations).toEqual([]);
   expect(pdf.fields).toEqual([]);
   execFileSync("qlmanage", ["-t", "-s", "800", "-o", dirname(path), path], { timeout: 30_000 });
-  await page.goto("/");
+  await page.goto("/app");
   await openPdf(page, path);
   const png = (await readFile(path + ".png")).toString("base64");
   const samples = await (
@@ -236,7 +236,7 @@ test("1000 pages, scroll and zoom", async ({ page }, info) => {
   expect.soft(Math.max(timing.maxFrameMs, timing.maxTaskMs)).toBeLessThanOrEqual(500);
 });
 
-test("phone gestures, tool card, page menu and tap-to-sign", async ({ page }, info) => {
+test("phone gestures, markup popover, page menu and tap-to-sign", async ({ page }, info) => {
   await openPdf(page, corpus("three-pages.pdf"));
   const paper = await rendered(page);
   const toolbar = page.getByRole("toolbar", { name: "Tools" });
@@ -249,9 +249,16 @@ test("phone gestures, tool card, page menu and tap-to-sign", async ({ page }, in
   expect([(await bounds(header)).height, (await bounds(toolbar)).height]).toEqual(heights);
   await palette(page, ">Fit page");
   await palette(page, ">Draw");
-  await page.getByLabel("Collapse options").tap();
-  await page.getByRole("button", { name: /^Expand/ }).tap();
-  await expect(page.getByLabel("Collapse options")).toBeVisible();
+  const drawKey = toolbar.getByRole("button", { name: /^Draw/ });
+  await expect(drawKey).toHaveAttribute("aria-pressed", "true");
+  const markupKey = toolbar.getByRole("button", { name: /^Markup/ });
+  await markupKey.tap();
+  await expect(markupKey).toHaveAttribute("aria-pressed", "true");
+  await markupKey.tap();
+  const popover = page.getByRole("dialog", { name: /style$/ });
+  await expect(popover.getByRole("slider", { name: "Opacity" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
   await palette(page, ">Organize pages");
   const tile = page.locator("[data-page-tile]").first();
   const touch = await tile.evaluateHandle((target) => {
@@ -385,7 +392,7 @@ test("mixed undo, redo and saved state", async ({ page }, info) => {
   }
   const path = info.outputPath("mixed-final.pdf");
   await download(page, path);
-  await page.goto("/");
+  await page.goto("/app");
   await openPdf(page, path);
   await palette(page, ">Edit text");
   expect(compact(await layer(page))).toContain(compact(edit.after));

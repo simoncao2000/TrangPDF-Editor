@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { nextPhoneRecent, PHONE_FIXED, PHONE_MORE, phoneSlotId } from "./phone-slots";
+import { activePhoneRecent, nextPhoneRecent, PHONE_FIXED, PHONE_MORE, phoneSlotId } from "./phone-slots";
 import { PALETTE } from "./tool-catalog";
 
 /**
@@ -33,3 +33,14 @@ function checkRecent() {
 
 test("the More column contains every non-fixed slot in reverse palette order", checkMore);
 test("the recent slot changes only when a slot is picked from More", checkRecent);
+
+/** Checks that shortcuts and the command palette can expose an active tool's dock key. @returns Nothing. */
+function checkActiveRecent() {
+  const sign = PHONE_MORE[0]!;
+  expect(activePhoneRecent("sign", null)).toBe(sign);
+  expect(activePhoneRecent("line", sign)).toBe(PHONE_MORE[3]!);
+  expect(activePhoneRecent("note", sign)).toBe(sign);
+  expect(activePhoneRecent("select", null)).toBeNull();
+}
+
+test("an active non-fixed tool is reachable from the dock", checkActiveRecent);
