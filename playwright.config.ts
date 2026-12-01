@@ -4,6 +4,8 @@ const production = process.env.E2E_PROD === "1";
 
 export default defineConfig({
   testDir: "./e2e",
+  // *.test.ts files in e2e/ are Bun unit tests (bun:test), not Playwright specs.
+  testMatch: "**/*.spec.ts",
   outputDir: "e2e/results/artifacts",
   reporter: process.env.CI ? [["html", { open: "never" }]] : "list",
   workers: 1,
