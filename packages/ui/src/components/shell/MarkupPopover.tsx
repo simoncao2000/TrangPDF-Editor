@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
 import { TOOL_INFO } from "../../editor/tool-catalog";
 import { MARKUP_TOOLS, SWATCHES, useAnnotationUi, type MarkupTool } from "../../state/annotation-store";
 import { colorHex } from "../text-format/text-runs";
+
+import { ToolOptionsPopover } from "./ToolOptionsPopover";
 
 interface MarkupPopoverProps {
   readonly anchorId: string;
@@ -16,61 +17,14 @@ interface MarkupPopoverProps {
  * @returns The transient markup controls.
  */
 export function MarkupPopover({ anchorId, tool, onPick, onDismiss }: MarkupPopoverProps) {
-  const popup = useRef<HTMLDivElement>(null);
-  const pickTool = useRef<HTMLSelectElement>(null);
   const style = useAnnotationUi((state) => state.styles[tool]);
   const setStyle = useAnnotationUi((state) => state.setStyle);
   const opacity = Math.round(style.opacity * 100);
   const color = colorHex(style.color);
 
-  useEffect(() => {
-    pickTool.current?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    /** @param event The pointer or focus event. @returns Nothing. */
-    function outside(event: Event) {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (popup.current?.contains(target) || document.getElementById(anchorId)?.contains(target)) return;
-      onDismiss(false);
-    }
-
-    /** @param event The scroll event. @returns Nothing. */
-    function scroll(event: Event) {
-      if (event.target instanceof Node && popup.current?.contains(event.target)) return;
-      onDismiss(false);
-    }
-
-    /** @param event The keyboard event. @returns Nothing. */
-    function escape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onDismiss(true);
-    }
-
-    window.addEventListener("pointerdown", outside, true);
-    window.addEventListener("focusin", outside, true);
-    window.addEventListener("scroll", scroll, true);
-    window.addEventListener("keydown", escape, true);
-    return () => {
-      window.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("focusin", outside, true);
-      window.removeEventListener("scroll", scroll, true);
-      window.removeEventListener("keydown", escape, true);
-    };
-  }, [anchorId, onDismiss]);
-
   return (
-    <div
-      ref={popup}
-      role="dialog"
-      aria-label={`${TOOL_INFO[tool].label} style`}
-      className="absolute bottom-full -left-6 z-10 mb-3 grid w-61 gap-1 rounded-md bg-raised p-2 text-ink shadow-3 ring-1 ring-line after:absolute after:-bottom-1.5 after:left-10 after:size-3 after:rotate-45 after:rounded-xs after:bg-raised"
-    >
+    <ToolOptionsPopover anchorId={anchorId} label={`${TOOL_INFO[tool].label} style`} onDismiss={onDismiss}>
       <select
-        ref={pickTool}
         aria-label="Markup tool"
         value={tool}
         onChange={(event) => {
@@ -121,6 +75,6 @@ export function MarkupPopover({ anchorId, tool, onPick, onDismiss }: MarkupPopov
           className="col-span-2 h-11 w-full accent-signal"
         />
       </label>
-    </div>
+    </ToolOptionsPopover>
   );
 }

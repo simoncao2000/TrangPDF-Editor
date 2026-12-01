@@ -5,6 +5,7 @@ import {
   phoneChromeHeight,
   PHONE_SURFACE_INITIAL,
   phoneSurfaceReducer,
+  toolPopoverLeft,
 } from "./phone-surface";
 
 it("closes the dock popover when a tool is picked or a text draft starts", () => {
@@ -40,3 +41,12 @@ it("activates the remembered markup tool before toggling its popover", () => {
 it("can still open the Shapes menu on the first tap", () => {
   expect(groupKeyPlan(false, false, true)).toEqual({ pick: true, openMenu: true });
 });
+
+/** Checks the centered position and both viewport boundaries. @returns Nothing. */
+function checkToolPopoverPosition() {
+  expect(toolPopoverLeft(195, 244, 390, 8)).toBe(73);
+  expect(toolPopoverLeft(52, 244, 390, 8)).toBe(8);
+  expect(toolPopoverLeft(338, 244, 390, 8)).toBe(138);
+}
+
+it("centres a tool popover when it fits and clamps it near either edge", checkToolPopoverPosition);

@@ -74,3 +74,15 @@ export function groupKeyPlan(pressed: boolean, menuOpen: boolean, openOnPick = f
   if (!pressed) return { pick: true, openMenu: openOnPick };
   return { pick: false, openMenu: !menuOpen };
 }
+
+/**
+ * Fits the popover in the viewport while keeping it centred on the key where space allows.
+ * @param anchorCenter The key's centre in viewport pixels.
+ * @param width The popover's width.
+ * @param viewportWidth The available viewport width.
+ * @param inset The minimum gap at each viewport edge.
+ * @returns The popover's left edge in viewport pixels.
+ */
+export function toolPopoverLeft(anchorCenter: number, width: number, viewportWidth: number, inset: number): number {
+  return Math.max(inset, Math.min(anchorCenter - width / 2, viewportWidth - width - inset));
+}
