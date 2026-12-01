@@ -1,6 +1,9 @@
 import type { ComponentProps } from "react";
 
-interface PageTextCoverProps extends Pick<ComponentProps<"div">, "children" | "onKeyDownCapture" | "style"> {
+interface PageTextCoverProps extends Pick<
+  ComponentProps<"div">,
+  "children" | "onKeyDownCapture" | "onPointerDownCapture" | "onClickCapture" | "style"
+> {
   background: string;
   width: number;
   height: number;

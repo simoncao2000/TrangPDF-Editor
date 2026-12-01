@@ -101,3 +101,26 @@ export const ResumeBlocks: Story = {
     </svg>
   ),
 };
+
+export const SelectedBlock: Story = {
+  parameters: {
+    docs: { description: { story: "A paragraph selected for formatting keeps its dashed frame, tinted." } },
+  },
+  /** @returns The résumé with its first bullet paragraph selected. */
+  render: () => {
+    const [first] = groupParagraphs(RESUME).filter((paragraph) => paragraph.lines.some((l) => l.marker));
+    return (
+      <svg width={PAGE.width} height={PAGE.height} className="bg-white" role="img" aria-label="Selected paragraph">
+        {groupParagraphs(RESUME).map((paragraph) => (
+          <ParagraphFrame
+            key={paragraph.id}
+            paragraph={paragraph}
+            text={paragraph.id}
+            frame={FRAME}
+            selected={paragraph.id === first?.id}
+          />
+        ))}
+      </svg>
+    );
+  },
+};

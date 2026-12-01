@@ -17,6 +17,8 @@ interface ParagraphFrameProps extends Omit<
   readonly frame: PageFrame;
   /** Hides the frame while one of its lines is being edited or dragged. */
   readonly hidden?: boolean;
+  /** Whether the whole paragraph is selected for formatting. */
+  readonly selected?: boolean;
 }
 
 /**
@@ -24,16 +26,26 @@ interface ParagraphFrameProps extends Omit<
  * @param props The paragraph, its text, the page frame and the pointer and key handlers.
  * @returns A focusable SVG rectangle.
  */
-export function ParagraphFrame({ paragraph, text, frame, hidden, className, ...handlers }: ParagraphFrameProps) {
+export function ParagraphFrame({
+  paragraph,
+  text,
+  frame,
+  hidden,
+  selected,
+  className,
+  ...handlers
+}: ParagraphFrameProps) {
   const box = pdfRectToScreen(paragraph.bounds, frame);
   return (
     <rect
       data-annotation=""
       data-paragraph={paragraph.id}
+      data-selected={selected ? "" : undefined}
       role="button"
+      aria-pressed={selected ?? false}
       tabIndex={0}
       aria-label={`Edit text: ${text.slice(0, LABEL_LENGTH)}`}
-      aria-description="Click to change, drag or use the arrow keys to move"
+      aria-description="Click to change a line, click the border to select the paragraph, drag or use the arrow keys to move"
       x={box.left - OUTLINE_GAP}
       y={box.top - OUTLINE_GAP}
       width={box.width + 2 * OUTLINE_GAP}
@@ -45,6 +57,7 @@ export function ParagraphFrame({ paragraph, text, frame, hidden, className, ...h
         "outline-none hover:fill-paper-focus/8 hover:stroke-paper-focus focus-visible:stroke-paper-focus",
         "active:cursor-grabbing",
         TEXT_FRAME_CLASS,
+        selected ? "fill-paper-focus/8 stroke-paper-focus" : "",
         hidden ? "invisible" : "",
         className ?? "",
       ].join(" ")}

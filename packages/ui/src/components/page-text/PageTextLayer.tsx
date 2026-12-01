@@ -1,3 +1,4 @@
+import { onFrameBand } from "./frame-band";
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { commitPageDraft } from "./draft-commands";
 import { shouldZoomTap } from "../viewer/use-pinch-zoom";
@@ -28,10 +29,12 @@ import { useEditorServices } from "../../editor/hooks";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { usePageTextObjects } from "../annotations/use-page-annotations";
 import type { PageDrawInfo } from "../viewer/use-page-geometry";
+import { BlockControls } from "./BlockControls";
 import { DraggedText } from "./DraggedText";
 import { PageTextEditor } from "./PageTextEditor";
 import { ParagraphFrame } from "./ParagraphFrame";
 import { SelectedText } from "./SelectedText";
+import { useBlockSelection } from "./use-block-selection";
 import { useSelectText } from "./use-select-text";
 import { useTextDrag } from "./use-text-drag";
 
@@ -49,6 +52,8 @@ interface PageTextLayerProps {
 /** Arrow keys move text this far, in screen pixels (Shift: ten times). */
 const NUDGE = 1;
 const NUDGE_FAR = 10;
+/** The click count that selects a whole paragraph. */
+const TRIPLE_CLICK = 3;
 const ARROWS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -75,6 +80,26 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
   const [editing, setEditing] = useState<PageTextObject | null>(null);
   const [editPoint, setEditPoint] = useState<ScreenPoint | undefined>();
 
+  const blocks = useBlockSelection({ pageId: page.id, objects, paragraphs, active: tool === "editText" });
+  const editingRef = useRef(editing);
+  useEffect(() => {
+    editingRef.current = editing;
+  }, [editing]);
+  const bandPress = useRef<string | null>(null);
+
+  /**
+   * Opens a line's editor; asking again for the line already open changes nothing, so it never remounts.
+   * @param object The line.
+   * @param point Where the caret goes, in client coordinates.
+   * @returns Nothing.
+   */
+  const openLine = (object: PageTextObject, point?: ScreenPoint) => {
+    if (editingRef.current?.id === object.id) return;
+    blocks.select(null);
+    setEditPoint(point);
+    setEditing(object);
+  };
+
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const pendingCommit = useRef<Promise<void> | undefined>(undefined);
   const request = useRef(0);
@@ -85,8 +110,10 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     move,
     tool === "editText"
       ? (object, point) => {
-          setEditPoint(point);
-          setEditing(object);
+          const band = bandPress.current;
+          bandPress.current = null;
+          if (band) blocks.select(band);
+          else openLine(object, point);
         }
       : undefined,
   );
@@ -140,10 +167,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     openTextHit(
       found,
       tool === "editText" ? "either" : gesture === "click" ? "line" : "paper",
-      (object) => {
-        setEditPoint(clickPoint);
-        setEditing(object);
-      },
+      (object) => openLine(object, clickPoint),
       () => setAt(at),
     );
   };
@@ -192,8 +216,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     const lines = linesOf(paragraph);
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      setEditPoint(undefined);
-      setEditing(lines[0] ?? null);
+      if (lines[0]) openLine(lines[0]);
       return;
     }
     const arrow = ARROWS[event.key];
@@ -238,6 +261,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
             }}
             {...(tool === "select" ? selectText : {})}
             onPointerDown={(event) => {
+              if (tool === "editText") blocks.select(null);
               if (tool !== "select") return;
               touchPointer.current = event.pointerType === "touch";
               press.current = {
@@ -266,6 +290,15 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                 text={lines.map((line) => line.text).join(" ")}
                 frame={frame}
                 hidden={hidden !== undefined && paragraph.lineIds.includes(hidden)}
+                selected={blocks.selectedId === paragraph.id}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(":focus-visible")) blocks.select(paragraph.id);
+                }}
+                onClick={(event) => {
+                  if (event.detail < TRIPLE_CLICK) return;
+                  setEditing(null);
+                  blocks.select(paragraph.id);
+                }}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
                   const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
@@ -275,7 +308,12 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                   }
                 }}
                 onKeyDown={(event) => onKeyDown(event, paragraph)}
-                onPointerDown={(event) => drag.onPointerDown(event, lineUnder(event, paragraph), lines)}
+                onPointerDown={(event) => {
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const point = { x: event.clientX, y: event.clientY };
+                  bandPress.current = onFrameBand(box, point, event.pointerType) ? paragraph.id : null;
+                  drag.onPointerDown(event, lineUnder(event, paragraph), lines);
+                }}
                 onPointerMove={drag.onPointerMove}
                 onPointerUp={drag.onPointerUp}
                 onPointerCancel={drag.onPointerCancel}
@@ -285,6 +323,9 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
       </svg>
       {drag.moving && (
         <DraggedText pageId={page.id} objects={drag.moving.lines} offset={drag.moving.offset} frame={frame} />
+      )}
+      {tool === "editText" && blocks.selectedId && !editing && (
+        <BlockControls paragraphId={blocks.selectedId} pageId={page.id} revision={page.revision} />
       )}
       {tool === "select" && <SelectedText pageId={page.id} frame={frame} width={width} height={height} />}
       {at && tool === "select" && (
@@ -300,6 +341,10 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
           revision={page.revision}
           clickPoint={editPoint}
           frame={frame}
+          onSelectBlock={() => {
+            const owner = paragraphs.find(({ lineIds }) => lineIds.includes(editing.id));
+            if (owner) blocks.select(owner.id);
+          }}
           onPendingCommit={(commit) => {
             pendingCommit.current = commit;
           }}

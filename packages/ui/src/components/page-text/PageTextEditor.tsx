@@ -33,17 +33,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from "react-dom";
 import { useEditorServices } from "../../editor/hooks";
 import { useMediaQuery, WIDE_LAYOUT_QUERY } from "../../hooks/use-media-query";
-import { useToast } from "../../state/toast-store";
 import { cssColor } from "../annotations/annotation-display";
 import { anchorOf, type Anchor } from "../text-format/draft-geometry";
 import {
   activateDocumentFont,
-  bundledFontBytes,
   documentChoiceId,
-  loadBundledFont,
   pageFontChoice,
   releaseDocumentFonts,
 } from "../text-format/font-model";
+import { registerEditFonts } from "../text-format/register-edit-fonts";
 import { fitEditorRuns, measureSource } from "../text-format/run-fit";
 import { PageTextCover } from "../text-format/PageTextCover";
 import { FormatBar, type FormatPanel } from "../text-format/FormatBar";
@@ -74,10 +72,26 @@ interface PageTextEditorProps {
   readonly pageId: string;
   readonly revision: number;
   readonly clickPoint?: ScreenPoint;
+  /** Selects the line's paragraph: after Escape, or a triple-click, closes the editor. */
+  onSelectBlock?(): void;
   /** @param commit Completion of font registration and draft dispatch. @returns Nothing. */
   onPendingCommit?(commit: Promise<void>): void;
   /** @param runs The edited line, or null on cancel. @returns Nothing. */
   onDone(runs: readonly TextRun[] | null, offset?: { x: number; y: number }): void;
+}
+
+/** The click count that selects the whole paragraph. */
+const TRIPLE_CLICK = 3;
+
+/**
+ * @param editor The text editor.
+ * @returns Whether its selection is a caret (or there is none).
+ */
+function hasCaretOnly(editor: LexicalEditor): boolean {
+  return editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    return !$isRangeSelection(selection) || selection.isCollapsed();
+  });
 }
 
 /** Extra room around the edited line for the caret and glyph overhang. */
@@ -117,45 +131,6 @@ export function PageTextEditor(props: PageTextEditorProps) {
       <Draft {...props} source={source} defaults={defaults} />
     </LexicalComposer>
   );
-}
-
-/**
- * Registers the fonts needed by changed runs before the edit goes to the worker.
- * @param session The active editing session.
- * @param pageId The destination page.
- * @param runs The changed runs.
- * @returns When their available font bytes have been registered.
- */
-async function registerEditFonts(session: DocumentSession, pageId: string, runs: readonly TextRun[]): Promise<void> {
-  const results = await Promise.allSettled(
-    runs.map(async (run) => {
-      const { font, fontFamily, italic } = run;
-      const id = font?.kind === "embedded" ? font.fontId : "";
-      const bytes = bundledFontBytes(id);
-      if (bytes) {
-        await session.registerTextFont(pageId, id, bytes);
-        return;
-      }
-      if (id && !id.startsWith("document:") && !id.startsWith("bundled:")) return;
-      if (!id.startsWith("bundled:")) {
-        const { needsFallback } = await session.checkPageTextFont(pageId, run, true);
-        if (!needsFallback) return;
-      }
-      const family = font?.kind === "standard" ? font.family : fontFamily;
-      const bundled = id.startsWith("bundled:")
-        ? id.split(":")[1]!
-        : family === "Times"
-          ? "lora"
-          : family === "Courier"
-            ? "jet-brains-mono"
-            : "inter";
-      const fallback = await loadBundledFont(bundled, italic);
-      await session.registerTextFont(pageId, fallback.fontId, fallback.bytes);
-    }),
-  );
-  if (results.some(({ status }) => status === "rejected")) {
-    useToast.getState().show("Some fonts could not be loaded.", { tone: "error" });
-  }
 }
 
 /**
@@ -213,6 +188,7 @@ function Draft({
   revision,
   clickPoint,
   onPendingCommit,
+  onSelectBlock,
   onDone,
   source,
   defaults,
@@ -233,9 +209,15 @@ function Draft({
   useTextStyleDraft(editor, pageId, defaults, true);
   const facesReady = useSourceFaces(session, pageId, source);
   const marker = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  const interacted = useRef(false);
 
   useLayoutEffect(() => {
     if (!clickPoint) return;
+    // The caret goes to the click once. When the page fonts finish loading it moves again only if the user has not
+    // touched the editor yet and nothing is selected, so a word picked by double-click survives.
+    if (placed.current && (interacted.current || !hasCaretOnly(editor))) return;
+    placed.current = true;
     const root = editor.getRootElement();
     if (!root) return;
     const caret = caretAtPoint(document, root, clickPoint);
@@ -386,11 +368,23 @@ function Draft({
             fontFamily: FAMILIES[defaults.fontFamily].css,
           } as CSSProperties
         }
+        onPointerDownCapture={() => {
+          interacted.current = true;
+        }}
+        onClickCapture={(event) => {
+          if (event.detail < TRIPLE_CLICK) return;
+          event.preventDefault();
+          event.stopPropagation();
+          finish(true);
+          onSelectBlock?.();
+        }}
         onKeyDownCapture={(event) => {
+          interacted.current = true;
           if (event.nativeEvent.isComposing || (event.key !== "Escape" && event.key !== "Enter")) return;
           event.preventDefault();
           event.stopPropagation();
           finish(event.key === "Enter");
+          if (event.key === "Escape") onSelectBlock?.();
         }}
       >
         {movement.edges}

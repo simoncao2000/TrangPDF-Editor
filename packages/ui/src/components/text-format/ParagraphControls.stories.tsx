@@ -1,0 +1,51 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ParagraphControlState } from "../../state/paragraph-store";
+import { ParagraphSection, ParagraphSheet } from "./ParagraphControls";
+
+const meta = { title: "Text Formatting/ParagraphControls" } satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const noop = () => undefined;
+const SECTION_WIDTH = "w-72";
+const SAMPLE: ParagraphControlState = {
+  owner: "page-1",
+  alignment: "left",
+  spacing: { lineSpacing: 1.15, before: 0, after: 6 },
+  align: noop,
+  space: noop,
+};
+const MIXED: ParagraphControlState = {
+  ...SAMPLE,
+  alignment: null,
+  spacing: { lineSpacing: null, before: 0, after: 0 },
+};
+
+export const Section: Story = {
+  /** @returns The wide Properties section. */
+  render: () => (
+    <div className={`${SECTION_WIDTH} bg-surface p-4`}>
+      <ParagraphSection value={SAMPLE} />
+    </div>
+  ),
+};
+
+export const SectionMixed: Story = {
+  /** @returns The section when lines differ. */
+  render: () => (
+    <div className={`${SECTION_WIDTH} bg-surface p-4`}>
+      <ParagraphSection value={MIXED} />
+    </div>
+  ),
+};
+
+export const PhoneSheet: Story = {
+  parameters: { viewport: { defaultViewport: "mobile1" } },
+  /** @returns The phone's paragraph sheet. */
+  render: () => (
+    <div className="grid h-96 content-end">
+      <ParagraphSheet value={SAMPLE} onClose={noop} />
+    </div>
+  ),
+};
