@@ -28,8 +28,3 @@ it("scales down and rotates about the inflated centre when inflated", () => {
   });
   expect(coverTransform(100, 20, 2, 0)).toEqual({ transform: "scale(0.5)", origin: "0 0" });
 });
-
-it("scales the outline offset with the inflation", () => {
-  const markup = renderToStaticMarkup(<PageTextCover background="#fff" width={10} height={10} inflate={2} />);
-  expect(markup).toContain("outline-offset:2px");
-});

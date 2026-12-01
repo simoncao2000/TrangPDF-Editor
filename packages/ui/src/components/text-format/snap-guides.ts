@@ -35,8 +35,6 @@ export interface SnapResult {
 export const SNAP_THRESHOLD_MOUSE = 6;
 /** Snap distance for touch and pen, in screen pixels. */
 export const SNAP_THRESHOLD_TOUCH = 8;
-/** Gap between a page text line and its outline, in screen pixels. */
-export const TEXT_OUTLINE_GAP = 2;
 /** Tolerance when checking that a clamped edge still sits on its guide. */
 const GUIDE_EPSILON = 0.5;
 

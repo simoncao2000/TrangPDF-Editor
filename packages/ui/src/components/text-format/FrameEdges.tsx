@@ -1,3 +1,4 @@
+import { TEXT_OUTLINE_GAP } from "./frame-edge";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { onFrameEdge } from "./frame-edge";
@@ -7,7 +8,6 @@ import {
   snapCandidates,
   snapMove,
   snapThreshold,
-  TEXT_OUTLINE_GAP,
   type SnapBox,
   type SnapCandidates,
   type SnapGuideLines,

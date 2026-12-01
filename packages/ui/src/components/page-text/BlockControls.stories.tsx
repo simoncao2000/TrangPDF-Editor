@@ -1,4 +1,5 @@
-import { groupParagraphs, pageFrame, type PageTextObject } from "@pdf-editor/core";
+import { unionBounds } from "./line-range";
+import { pageFrame, type PageTextObject } from "@pdf-editor/core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EditorFixture } from "../../../stories/fixtures";
 import { setParagraphControls } from "../../state/paragraph-store";
@@ -39,8 +40,8 @@ function line(id: string, text: string, baseline: number): PageTextObject {
 const LINES = [
   line("a", "Led a six-person crew across 42 intertidal transects,", 150),
   line("b", "logging species counts and tide heights every season.", 136),
-];
-const PARAGRAPH = groupParagraphs(LINES)[0]!;
+] as const;
+const RANGE_ID = "story-range";
 const SHARED = {
   fontFamily: "Helvetica",
   fontSize: SIZE,
@@ -88,7 +89,7 @@ function Selected({ phone = false }: { readonly phone?: boolean }) {
         role="img"
         aria-label="Selected paragraph"
       >
-        <ParagraphFrame paragraph={PARAGRAPH} text={LINES.map((l) => l.text).join(" ")} frame={FRAME} selected />
+        <ParagraphFrame bounds={unionBounds(LINES)} rangeId={RANGE_ID} text="" frame={FRAME} selected />
         {LINES.map((l, index) => (
           <text key={l.id} x={l.bounds.x} y={PAGE.height - 150 + index * 14} fontSize={SIZE}>
             {l.text}
@@ -98,7 +99,7 @@ function Selected({ phone = false }: { readonly phone?: boolean }) {
       {phone ? (
         <PhoneBlockControls pageId="" revision={0} paragraphOpenByDefault onDone={noop} />
       ) : (
-        <BlockControls paragraphId={PARAGRAPH.id} pageId="" revision={0} />
+        <BlockControls paragraphId={RANGE_ID} pageId="" revision={0} />
       )}
     </EditorFixture>
   );

@@ -1,4 +1,6 @@
+import { unionBounds } from "./line-range";
 import {
+  buildVisualLines,
   composeCommands,
   detectAlignment,
   detectSpacing,
@@ -10,7 +12,6 @@ import {
   planSizeGuard,
   planSpacing,
   type PageTextObject,
-  type PageTextParagraph,
   type ParagraphAlign,
   type SpacingState,
 } from "@pdf-editor/core";
@@ -29,41 +30,55 @@ const EXTRA_TOLERANCE = 0.5;
 interface BlockSelectionInput {
   readonly pageId: string;
   readonly objects: readonly PageTextObject[];
-  readonly paragraphs: readonly PageTextParagraph[];
+  readonly editing: boolean;
   /** Whether the layer is in Edit text mode; leaving it clears the selection. */
   readonly active: boolean;
 }
 
 export interface BlockSelection {
-  /** The selected paragraph's id. */
-  readonly selectedId: string | null;
-  /** Selects a paragraph, or clears the selection with null. */
-  select(id: string | null): void;
+  readonly ids: readonly string[];
+  readonly range: {
+    readonly id: string;
+    readonly bounds: ReturnType<typeof unionBounds>;
+    readonly members: readonly [PageTextObject, PageTextObject, ...PageTextObject[]];
+  } | null;
+  /** @param ids The selected lines. @returns Nothing. */
+  select(ids: readonly string[]): void;
 }
 
-/** Does nothing; a selected paragraph has no text editor to focus. @returns Nothing. */
+const EMPTY_IDS: readonly string[] = [];
+
+/** Does nothing; a selected range has no text editor to focus. @returns Nothing. */
 const noFocus = (): void => undefined;
 
 /**
- * Keeps one paragraph selected and connects it to the format controls: the format bar and Text section act on
+ * Keeps an explicit range selected and connects it to the format controls: the format bar and Text section act on
  * all its lines, the Paragraph section aligns and spaces them. Every change is one undo step.
- * @param input The page's text, its paragraphs and whether Edit text is active.
+ * @param input The page's text, whether a line is being edited, and whether Edit text is active.
  * @returns The selection and how to change it.
  */
-export function useBlockSelection({ pageId, objects, paragraphs, active }: BlockSelectionInput): BlockSelection {
+export function useBlockSelection({ pageId, objects, editing, active }: BlockSelectionInput): BlockSelection {
   const { session } = useEditorServices();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ids, setIds] = useState(EMPTY_IDS);
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (!active) setIds(EMPTY_IDS);
+  }
   const extras = useRef<{ id: string; before: number; after: number } | null>(null);
-  const paragraph = active ? (paragraphs.find(({ id }) => id === selectedId) ?? null) : null;
-  const members = useMemo(
-    () => (paragraph ? objects.filter((object) => paragraph.lineIds.includes(object.id)) : []),
-    [objects, paragraph],
-  );
-  const lines = useMemo(() => (paragraph ? layoutLines(paragraph, objects) : []), [objects, paragraph]);
-  const markerIds = useMemo(
-    () => paragraph?.lines.flatMap((line) => (line.marker ? [line.marker.lineId] : [])) ?? [],
-    [paragraph],
-  );
+  const paragraph = useMemo(() => {
+    if (!active || editing || ids.length < 2) return null;
+    const byId = new Map(objects.map((object) => [object.id, object]));
+    const selected = ids.flatMap((id) => byId.get(id) ?? []);
+    const [first, second, ...rest] = selected;
+    if (!first || !second) return null;
+    const members: [PageTextObject, PageTextObject, ...PageTextObject[]] = [first, second, ...rest];
+    return { id: JSON.stringify([pageId, ...[...ids].sort()]), bounds: unionBounds(members), members };
+  }, [active, editing, ids, objects, pageId]);
+  const members = useMemo(() => paragraph?.members ?? [], [paragraph]);
+  const rows = useMemo(() => buildVisualLines(members), [members]);
+  const lines = useMemo(() => layoutLines(rows, members), [rows, members]);
+  const markerIds = useMemo(() => rows.flatMap(({ marker }) => (marker ? [marker.lineId] : [])), [rows]);
 
   /** @param message What went wrong. @param error The failure. @returns Nothing. */
   const fail = useCallback((message: string, error: unknown) => {
@@ -149,7 +164,7 @@ export function useBlockSelection({ pageId, objects, paragraphs, active }: Block
     });
     return () => {
       clearStyleDraft(applyStyle);
-      setParagraphControls(null);
+      if (useParagraphControls.getState().selected?.owner === pageId) setParagraphControls(null);
     };
   }, [align, applyStyle, lines, markerIds, members, pageId, paragraph, space]);
 
@@ -158,18 +173,18 @@ export function useBlockSelection({ pageId, objects, paragraphs, active }: Block
   if (owner !== seenOwner) {
     // Another page took the selection: this page lets go of its own.
     setSeenOwner(owner);
-    if (owner !== undefined && owner !== pageId) setSelectedId(null);
+    if (owner !== undefined && owner !== pageId) setIds(EMPTY_IDS);
   }
 
   useEffect(() => {
-    if (!paragraph) return;
+    if (!ids.length) return;
     /** @param event The key pressed. @returns Nothing. */
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) setSelectedId(null);
+      if (event.key === "Escape" && !event.defaultPrevented) setIds(EMPTY_IDS);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [paragraph]);
+  }, [ids]);
 
-  return { selectedId: paragraph?.id ?? null, select: setSelectedId };
+  return { ids: active ? ids : EMPTY_IDS, range: paragraph, select: setIds };
 }

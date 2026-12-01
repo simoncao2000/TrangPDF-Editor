@@ -1,8 +1,8 @@
-import { pdfRectToScreen, type PageFrame, type PageTextParagraph } from "@pdf-editor/core";
+import type { PdfRect } from "@pdf-editor/shared";
+import type { PageFrame } from "@pdf-editor/core";
 import type { ComponentProps } from "react";
-import { TEXT_FRAME_CLASS, TEXT_FRAME_DASH } from "../text-format/frame-edge";
+import { TEXT_FRAME_DASH, TEXT_FRAME_RADIUS, TEXT_FRAME_STROKE, textFrameRect } from "../text-format/frame-edge";
 
-import { TEXT_OUTLINE_GAP } from "../text-format/snap-guides";
 /** Longest text in a frame's accessible name. */
 const LABEL_LENGTH = 60;
 
@@ -10,23 +10,27 @@ interface ParagraphFrameProps extends Omit<
   ComponentProps<"rect">,
   "x" | "y" | "width" | "height" | "aria-label" | "role" | "tabIndex"
 > {
-  readonly paragraph: PageTextParagraph;
-  /** The paragraph's text, lines joined by a space. */
+  readonly bounds: PdfRect;
+  readonly rangeId?: string;
+  readonly withinRange?: boolean;
+  /** The frame's text, with selected lines joined by a space. */
   readonly text: string;
   readonly frame: PageFrame;
   /** Hides the frame while one of its lines is being edited or dragged. */
   readonly hidden?: boolean;
-  /** Whether the whole paragraph is selected for formatting. */
+  /** Whether the frame is selected. */
   readonly selected?: boolean;
 }
 
 /**
- * The dashed outline around one paragraph in Edit text mode.
- * @param props The paragraph, its text, the page frame and the pointer and key handlers.
+ * The dashed outline around a line or range in Edit text mode.
+ * @param props The bounds, text, the page frame and the pointer and key handlers.
  * @returns A focusable SVG rectangle.
  */
 export function ParagraphFrame({
-  paragraph,
+  bounds,
+  rangeId,
+  withinRange,
   text,
   frame,
   hidden,
@@ -34,35 +38,51 @@ export function ParagraphFrame({
   className,
   ...handlers
 }: ParagraphFrameProps) {
-  const box = pdfRectToScreen(paragraph.bounds, frame);
+  const range = rangeId !== undefined;
+  const box = textFrameRect(bounds, frame);
   return (
-    <rect
-      data-annotation=""
-      data-paragraph={paragraph.id}
-      data-selected={selected ? "" : undefined}
-      role="button"
-      aria-pressed={selected ?? false}
-      tabIndex={0}
-      aria-label={`Edit text: ${text.slice(0, LABEL_LENGTH)}`}
-      aria-description="Click to change a line, click the border to select the paragraph, drag or use the arrow keys to move"
-      x={box.left - TEXT_OUTLINE_GAP}
-      y={box.top - TEXT_OUTLINE_GAP}
-      width={box.width + 2 * TEXT_OUTLINE_GAP}
-      height={box.height + 2 * TEXT_OUTLINE_GAP}
-      rx={2}
-      pointerEvents="visible"
-      className={[
-        "cursor-text touch-none stroke-paper-focus/35 transition-[fill,stroke] duration-(--duration-press)",
-        "outline-none hover:fill-paper-focus/8 hover:stroke-paper-focus focus-visible:stroke-paper-focus",
-        "active:cursor-grabbing",
-        TEXT_FRAME_CLASS,
-        selected ? "fill-paper-focus/8 stroke-paper-focus" : "",
-        hidden ? "invisible" : "",
-        className ?? "",
-      ].join(" ")}
-      strokeWidth={1}
-      strokeDasharray={TEXT_FRAME_DASH}
-      {...handlers}
-    />
+    <>
+      <rect
+        data-annotation=""
+        data-text-range={rangeId}
+        data-selected={selected ? "" : undefined}
+        role="button"
+        aria-pressed={selected ?? false}
+        tabIndex={0}
+        aria-label={range ? "Selected text range" : `Edit text: ${text.slice(0, LABEL_LENGTH)}`}
+        aria-description={
+          range ? "Drag the border or use the arrow keys to move the range" : "Double-click to edit or drag to move"
+        }
+        {...box}
+        rx={TEXT_FRAME_RADIUS}
+        pointerEvents={range ? "none" : "visible"}
+        className={[
+          "transition-[fill,stroke] duration-(--duration-press) outline-none",
+          !range && "cursor-text hover:fill-paper-focus/8 active:cursor-grabbing",
+          selected && !range ? "fill-paper-focus/8" : "fill-none",
+          !withinRange && (selected ? "stroke-paper-focus" : "stroke-paper-focus/35"),
+          !withinRange && "hover:stroke-paper-focus focus-visible:stroke-paper-focus",
+          hidden && "invisible",
+          className,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        strokeWidth={TEXT_FRAME_STROKE}
+        strokeDasharray={withinRange ? undefined : TEXT_FRAME_DASH}
+        {...handlers}
+      />
+      {range && (
+        <rect
+          {...box}
+          {...handlers}
+          data-annotation=""
+          aria-hidden="true"
+          pointerEvents={hidden ? "none" : "stroke"}
+          rx={TEXT_FRAME_RADIUS}
+          className="cursor-grab touch-none fill-none stroke-transparent active:cursor-grabbing"
+          strokeWidth={10}
+        />
+      )}
+    </>
   );
 }

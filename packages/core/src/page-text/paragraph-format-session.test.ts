@@ -7,7 +7,7 @@ import type { TextRun } from "./page-text";
 import { addPageText } from "./page-text-commands";
 import { composeCommands, formatPageTextGroup, movePageTextLines } from "./paragraph-format";
 import { detectSpacing, layoutLines, planAlignment, planSpacing } from "./paragraph-layout";
-import { groupParagraphs } from "./paragraphs";
+import { buildVisualLines } from "./text-lines-merge";
 
 let engine: EngineClient;
 
@@ -82,12 +82,13 @@ describe("arranging a bullet block", () => {
       run("• ", { fontFamily: "Times" }),
       run(text),
     ]);
+    const originalIds = new Set((await session.readTextObjects(pageId)).map(({ id }) => id));
     session.dispatch((content) =>
       addPageText(content, pageId, lines, { origin: { x: 72, y: 500 }, angle: 0, fontSize: SIZE }),
     );
     const first = await session.readTextObjects(pageId);
-    const paragraph = groupParagraphs(first).find((block) => block.lines.some((l) => l.marker))!;
-    const read = async () => layoutLines(paragraph, await session.readTextObjects(pageId));
+    const rows = buildVisualLines(first.filter(({ id }) => !originalIds.has(id)));
+    const read = async () => layoutLines(rows, await session.readTextObjects(pageId));
     return { session, pageId, read };
   }
 
