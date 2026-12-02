@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { parse, parseSteps, viewportSize } from "./args";
+import { parseFailures } from "./ci";
+
 import { portState } from "./server";
 
 /** @returns Nothing. */
@@ -75,3 +77,35 @@ function checksViewportStep() {
 }
 
 test("parses viewport steps and rejects invalid sizes", checksViewportStep);
+
+/** @returns Nothing. */
+function parsesCiFailures() {
+  const playwright = "[desktop] › edit.spec.ts:7:3 › saves text";
+  const log = [
+    "e2e\tRun tests\t2026-12-02T10:30:00.123Z \u001b[31m1) " + playwright + "\u001b[0m",
+    "2026-12-02T10:30:00Z (fail) opens PDF [1ms]",
+    "error: missing fixture",
+    "##[error]Process completed with exit code 1.",
+    playwright,
+    "ordinary output",
+  ].join("\n");
+  expect(parseFailures(log)).toEqual([
+    playwright,
+    "(fail) opens PDF [1ms]",
+    "error: missing fixture",
+    "##[error]Process completed with exit code 1.",
+  ]);
+  const longErrors = Array.from(
+    { length: 11 },
+    /** @param _ Empty entry. @param index Error index. @returns A long error line. */
+    (_, index) => "error: " + index + " " + "x".repeat(200),
+  );
+  expect(parseFailures(longErrors.join("\n"))).toEqual(
+    longErrors.slice(0, 10).map(
+      /** @param line Error line. @returns Short error line. */
+      (line) => line.slice(0, 160),
+    ),
+  );
+}
+
+test("extracts, deduplicates and caps CI failures", parsesCiFailures);

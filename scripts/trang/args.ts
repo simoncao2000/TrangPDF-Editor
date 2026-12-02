@@ -19,9 +19,10 @@ const arity = {
   save: 1,
   eval: 1,
 } as const;
-const commandArity = { doctor: 0, do: "steps", story: 1, bench: 0, e2e: 1, check: 0 } as const;
+const commandArity = { doctor: 0, do: "steps", story: 1, bench: 0, e2e: 1, check: 0, ci: 1 } as const;
 const usage =
   "Usage: trang doctor | do [--pdf PDF] <steps> | story <substring> | bench [--runs N] [--dev] | e2e <grep> | check" +
+  " | ci <PR number | branch>" +
   ". A leading open step overrides --pdf.";
 
 /** @param value Command token. @returns Whether it names a command. */
@@ -91,6 +92,9 @@ export function parse(args: string[]) {
   if (!command || !isCommand(command)) throw new Error(usage);
   const count = commandArity[command];
   if (count === "steps" ? !operands.length : operands.length !== count) throw new Error(usage);
+  if (command === "ci" && !/^[^-\s\p{Cc}][^\s\p{Cc}]*$/u.test(operands[0] ?? "")) {
+    throw new Error("Expected a PR number or branch name that does not start with '-'");
+  }
   if (command === "bench" && values.pdf !== undefined) throw new Error("bench uses large-1000-pages.pdf");
   if (command !== "bench" && values.dev) throw new Error("--dev is only valid for bench");
   const { device } = values;
