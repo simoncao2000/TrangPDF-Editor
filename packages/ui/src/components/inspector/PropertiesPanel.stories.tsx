@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EditorFixture } from "../../../stories/fixtures";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { setParagraphControls } from "../../state/paragraph-store";
-import { PropertiesPanel } from "./PropertiesPanel";
+import { PropertiesPanel, ToolProperties } from "./PropertiesPanel";
 
 const meta = { title: "Inspector/PropertiesPanel", component: PropertiesPanel } satisfies Meta<typeof PropertiesPanel>;
 
@@ -53,4 +53,10 @@ export const SelectedParagraph: Story = {
       <PropertiesPanel />
     </EditorFixture>
   ),
+};
+
+export const PhoneShapeProperties: Story = {
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+  /** @returns The touch style controls when drawing an ellipse. */
+  render: () => <ToolProperties tool="circle" hideHeading={false} phone />,
 };

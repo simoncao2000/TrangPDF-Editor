@@ -50,9 +50,9 @@ function Stepper({ label, value, onStep, atMin, atMax, compact }: StepperProps) 
         disabled={atMin}
         onClick={() => onStep(-1)}
       >
-        <Minus className="size-4" aria-hidden="true" />
+        <Minus className={compact ? "size-4.5" : "size-4"} aria-hidden="true" />
       </button>
-      <span className="text-center text-sm tabular-nums">{value}</span>
+      <span className="text-center text-sm whitespace-nowrap tabular-nums">{value}</span>
       <button
         type="button"
         className={compact ? `${BUTTON} min-h-11 min-w-11` : BUTTON}
@@ -60,7 +60,7 @@ function Stepper({ label, value, onStep, atMin, atMax, compact }: StepperProps) 
         disabled={atMax}
         onClick={() => onStep(1)}
       >
-        <Plus className="size-4" aria-hidden="true" />
+        <Plus className={compact ? "size-4.5" : "size-4"} aria-hidden="true" />
       </button>
     </div>
   );
@@ -114,7 +114,7 @@ function Fields({ value, compact = false }: { readonly value: ParagraphControlSt
           ))}
         </div>
       </div>
-      <div className={compact ? "col-span-full grid gap-1 min-[370px]:grid-cols-[1fr_8.25rem]" : "grid gap-1"}>
+      <div className={compact ? "col-span-full grid gap-1 min-[480px]:grid-cols-[1fr_8.25rem]" : "grid gap-1"}>
         <span className="col-span-full text-sm text-muted">Line spacing</span>
         <div
           role="group"
@@ -189,7 +189,7 @@ export function ParagraphSection({ value, hideHeading = false }: ParagraphContro
   if (!current) return null;
   return (
     <section aria-label="Paragraph" className="grid gap-4">
-      {!hideHeading && <h3 className="font-hand text-xl">Paragraph</h3>}
+      {!hideHeading && <h3 className="font-hand text-xl text-ink">Paragraph</h3>}
       <Fields value={current} />
     </section>
   );
@@ -226,10 +226,10 @@ export function ParagraphSheet({
     >
       {!compact && (
         <div className="flex items-center justify-between">
-          <h3 className="font-hand text-xl">Paragraph</h3>
+          <h3 className="font-hand text-xl text-ink">Paragraph</h3>
           <button
             type="button"
-            className="min-h-11 rounded-sm px-3 text-sm font-semibold hover:bg-hover"
+            className="min-h-11 min-w-11 rounded-sm px-3 text-sm font-semibold hover:bg-hover"
             onClick={onClose}
           >
             Done

@@ -109,7 +109,7 @@ export function TextStyleMenu({
 
   if (!wide)
     return (
-      <Sheet title={title} onDismiss={onDismiss}>
+      <Sheet title={title} closeLabel={panel === "colour" ? "Close text colour" : undefined} onDismiss={onDismiss}>
         {content}
       </Sheet>
     );

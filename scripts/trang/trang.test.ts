@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parse, parseSteps } from "./args";
+import { parse, parseSteps, viewportSize } from "./args";
 import { portState } from "./server";
 
 /** @returns Nothing. */
@@ -63,3 +63,15 @@ async function checksPortState() {
 }
 
 test("distinguishes an editor, foreign listener and released port", checksPortState);
+
+/** @returns Nothing. */
+function checksViewportStep() {
+  expect(parseSteps(["viewport", "320x640", "shot", "small"])).toEqual([
+    { verb: "viewport", args: ["320x640"] },
+    { verb: "shot", args: ["small"] },
+  ]);
+  expect(viewportSize("320x640")).toEqual({ width: 320, height: 640 });
+  expect(/** @returns A validation error. */ () => viewportSize("0x640")).toThrow("Expected viewport dimensions");
+}
+
+test("parses viewport steps and rejects invalid sizes", checksViewportStep);

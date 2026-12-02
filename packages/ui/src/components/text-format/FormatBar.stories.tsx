@@ -29,3 +29,8 @@ export const PhoneWithParagraphDark: Story = {
   ...PhoneWithParagraph,
   globals: { theme: "dark", viewport: { value: "phone" } },
 };
+
+export const NarrowFormatBar: Story = {
+  ...PhoneWithParagraph,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

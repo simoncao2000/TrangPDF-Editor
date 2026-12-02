@@ -11,7 +11,7 @@ import {
   paintTime,
   palette,
 } from "../../e2e/helpers";
-import { pdfName, type Step } from "./args";
+import { pdfName, viewportSize, type Step } from "./args";
 import { editorUrl, withServer } from "./server";
 
 import { firstLine, launchBrowser } from "./process";
@@ -71,6 +71,11 @@ async function perform(page: Page, { verb, args }: Step, { out, index }: { out: 
       return { value: await editWord(page, target) };
     case "wait":
       return { value: await (/^\d+$/.test(target) ? Bun.sleep(Number(target)) : locator(page, target).waitFor()) };
+    case "viewport": {
+      const value = viewportSize(target);
+      await page.setViewportSize(value);
+      return { value };
+    }
     case "bounds":
       return { value: await bounds(locator(page, target)) };
     case "aria": {

@@ -13,6 +13,7 @@ const arity = {
   "edit-word": 1,
   wait: 1,
   bounds: 1,
+  viewport: 1,
   aria: 0,
   shot: 1,
   save: 1,
@@ -50,6 +51,17 @@ export function parseSteps(tokens: string[]): Step[] {
     i += count;
   }
   return steps;
+}
+
+/** @param value Width and height joined by x. @returns Positive viewport dimensions in CSS pixels. */
+export function viewportSize(value: string) {
+  const match = /^([1-9]\d*)x([1-9]\d*)$/.exec(value);
+  const width = Number(match?.[1]);
+  const height = Number(match?.[2]);
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) {
+    throw new Error("Expected viewport dimensions as WxH, e.g. 320x640");
+  }
+  return { width, height };
 }
 
 /** @param value User-supplied filename. @returns A plain PDF fixture or artifact name. */

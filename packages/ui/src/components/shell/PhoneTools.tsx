@@ -1,13 +1,24 @@
 import { useActions } from "../../actions/use-actions";
 import { label as keyLabel } from "../../actions/keys";
 import { Plus, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+} from "react";
 import { activePhoneRecent, nextPhoneRecent, PHONE_FIXED, PHONE_MORE, phoneSlotId } from "../../editor/phone-slots";
 import { TOOL_INFO, type PaletteSlot } from "../../editor/tool-catalog";
 import { isDrawingTool, SWATCHES, useAnnotationUi, type MarkupTool, type Tool } from "../../state/annotation-store";
 import { useOpenPanel, useViewMode } from "../../routing/hooks";
 import { useSignatures } from "../../state/signature-store";
 import { SelectedProperties, ToolProperties } from "../inspector/PropertiesPanel";
+import { TOUCH_RANGE } from "../primitives/range-field-styles";
 import { ColorSwatches } from "../primitives/ColorSwatches";
 import { useSignatureDrag } from "../signatures/signature-pages";
 import { useHasTextDraft } from "../text-format/use-text-style";
@@ -35,6 +46,7 @@ function MarkupOptions({ tool }: { readonly tool: MarkupTool }) {
     /** @param state Annotation UI state. @returns The style setter. */ (state) => state.setStyle,
   );
   const opacity = Math.round(style.opacity * 100);
+  const sliderFill: CSSProperties & { "--fill": string } = { "--fill": `${opacity}%` };
 
   /** @param color The chosen swatch. @returns Nothing. */
   function changeColor(color: (typeof SWATCHES)[number]["color"]) {
@@ -53,7 +65,7 @@ function MarkupOptions({ tool }: { readonly tool: MarkupTool }) {
         <span className="text-xs text-muted">Applies to the next marks</span>
       </div>
       <ColorSwatches phone label="Colour" swatches={SWATCHES} value={style.color} onChange={changeColor} />
-      <label className="grid grid-cols-[1fr_auto] items-center gap-x-2 text-xs">
+      <label className="grid grid-cols-[1fr_auto] items-center gap-x-2 text-sm">
         Opacity <output className="tabular-nums">{opacity}%</output>
         <input
           type="range"
@@ -62,7 +74,8 @@ function MarkupOptions({ tool }: { readonly tool: MarkupTool }) {
           max={100}
           value={opacity}
           onChange={changeOpacity}
-          className="col-span-2 h-11 w-full accent-signal"
+          className={`range-field col-span-2 ${TOUCH_RANGE}`}
+          style={sliderFill}
         />
       </label>
     </div>
