@@ -18,6 +18,22 @@ async function zoomTo(page: Page, zoom: number) {
   }
 }
 
+/** @param fixtures The phone test fixtures. @returns Completion of the probe flag check. */
+test("phone gestures viewport probe records editing focus only when enabled", async ({ page }) => {
+  const ready = page.getByRole("heading", { name: "Drop a PDF here" });
+  await page.goto("/app?debug=viewport");
+  await expect(ready).toBeVisible({ timeout: 30_000 });
+  await openPdf(page, corpus("text.pdf"));
+  await palette(page, ">Edit text");
+  await page.getByRole("button", { name: "Edit text: Check before you walk" }).tap();
+  const probe = page.getByRole("region", { name: "Viewport probe" });
+  const editFocus = probe.locator("li").filter({ hasText: /focusin.*font=\d.*page width=\d/s });
+  await expect(editFocus.first()).toBeVisible();
+  await page.goto("/app");
+  await expect(ready).toBeVisible({ timeout: 30_000 });
+  await expect(probe).toHaveCount(0);
+});
+
 for (const { name, line, baseline, embedded } of fixtures) {
   for (const zoom of [0.5, 1]) {
     test(`phone gestures align PDF text in ${name} at ${zoom * 100}%`, async ({

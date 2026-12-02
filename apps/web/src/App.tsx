@@ -8,10 +8,12 @@ import {
   useFileError,
   useFileOpener,
 } from "@pdf-editor/ui";
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { handoff } from "./landing/handoff";
 
 const arrival = new URLSearchParams(location.search);
+const showViewportProbe = arrival.get("debug") === "viewport";
+const ViewportProbe = lazy(() => import("./ViewportProbe"));
 const ticket = arrival.get("open");
 const history = createBrowserHistory();
 
@@ -54,6 +56,11 @@ export default function App({ services }: { readonly services: EditorServices })
     <EditorProvider services={services}>
       <EditorRouter history={history}>
         <Editor />
+        {showViewportProbe && (
+          <Suspense fallback={null}>
+            <ViewportProbe />
+          </Suspense>
+        )}
       </EditorRouter>
     </EditorProvider>
   );
