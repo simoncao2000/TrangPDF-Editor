@@ -248,7 +248,8 @@ export function PhoneToolMenu({
     return detail ? <div key={id}>{detail}</div> : null;
   }
 
-  const vertical = below ? "top-[calc(100%+8px)]" : "bottom-[calc(100%+13px)]";
+  // The top-bar anchor creates a stacking context. Raise it above the save toast while its menu is open.
+  const vertical = below ? "top-[calc(100%+8px)] [:has(>&)]:z-41" : "bottom-[calc(100%+13px)]";
   const width =
     hasOptions || roomy
       ? "w-[min(--spacing(80),calc(100vw_-_--spacing(4)))] min-w-[min(--spacing(68),calc(100vw_-_--spacing(4)))]"
