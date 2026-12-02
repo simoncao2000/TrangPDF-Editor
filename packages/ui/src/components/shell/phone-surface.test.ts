@@ -1,18 +1,17 @@
 import { expect, it } from "bun:test";
 import {
-  groupKeyPlan,
+  menuKeyAction,
+  menuRowAction,
   phoneBottomPadding,
   phoneChromeHeight,
   PHONE_SURFACE_INITIAL,
   phoneSurfaceReducer,
-  toolPopoverLeft,
 } from "./phone-surface";
 
-it("closes the dock popover when a tool is picked or a text draft starts", () => {
+it("closes the dock menu on dismissal or a text draft", () => {
   const open = phoneSurfaceReducer(PHONE_SURFACE_INITIAL, { type: "open-menu", id: "Markup" });
   expect(open.menuId).toBe("Markup");
   expect(phoneSurfaceReducer(open, { type: "close-menu" }).menuId).toBeNull();
-  expect(phoneSurfaceReducer(open, { type: "pick-tool" }).menuId).toBeNull();
   expect(phoneSurfaceReducer(open, { type: "draft-started" }).menuId).toBeNull();
 });
 
@@ -31,22 +30,20 @@ it("fades within the gesture band and restores on exit or release", () => {
   expect(phoneSurfaceReducer(inside, { type: "gesture-end" }).seeThrough).toBe(false);
 });
 
-it("activates the remembered markup tool before toggling its popover", () => {
-  expect(groupKeyPlan(false, false)).toEqual({ pick: true, openMenu: false });
-  expect(groupKeyPlan(false, true)).toEqual({ pick: true, openMenu: false });
-  expect(groupKeyPlan(true, false)).toEqual({ pick: false, openMenu: true });
-  expect(groupKeyPlan(true, true)).toEqual({ pick: false, openMenu: false });
-});
-
-it("can still open the Shapes menu on the first tap", () => {
-  expect(groupKeyPlan(false, false, true)).toEqual({ pick: true, openMenu: true });
-});
-
-/** Checks the centered position and both viewport boundaries. @returns Nothing. */
-function checkToolPopoverPosition() {
-  expect(toolPopoverLeft(195, 244, 390, 8)).toBe(73);
-  expect(toolPopoverLeft(52, 244, 390, 8)).toBe(8);
-  expect(toolPopoverLeft(338, 244, 390, 8)).toBe(138);
+/** @returns Nothing. */
+function opensAndActivates() {
+  expect(menuKeyAction(false, "highlight")).toEqual({ tool: "highlight", open: true });
 }
+it("opens an unpressed key's menu and activates its remembered tool on the first tap", opensAndActivates);
 
-it("centres a tool popover when it fits and clamps it near either edge", checkToolPopoverPosition);
+/** @returns Nothing. */
+function closesOnRepeatTap() {
+  expect(menuKeyAction(true, "highlight")).toEqual({ tool: undefined, open: false });
+}
+it("closes the same key's menu on the next tap", closesOnRepeatTap);
+
+/** @returns Nothing. */
+function picksAndCloses() {
+  expect(menuRowAction("underline")).toEqual({ tool: "underline", open: false });
+}
+it("activates the selected row and closes the menu", picksAndCloses);

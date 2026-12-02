@@ -12,8 +12,8 @@ import { Sheet } from "../primitives/Sheet";
 import { useHasTextDraft } from "../text-format/use-text-style";
 import { PageViewport } from "../viewer/PageViewport";
 import { FilesSheet } from "./phone/FilesSheet";
-import { PhoneDocumentMenu } from "./PhoneDocumentMenu";
 import { PhoneTopBar } from "./phone/PhoneTopBar";
+import { PhoneMenuScrim } from "./PhoneToolMenu";
 import { PhoneTools } from "./PhoneTools";
 
 /**
@@ -48,7 +48,7 @@ export function PhoneShell() {
 
   return (
     <>
-      <PhoneTopBar />
+      <PhoneTopBar hasFields={fields.length > 0} />
       <div className="relative grid min-h-0 min-w-0 bg-canvas">
         {ready && mode === "organize" ? (
           <OrganizeView narrow />
@@ -65,11 +65,11 @@ export function PhoneShell() {
             {currentPage + 1} / {pageCount}
           </span>
         )}
+        {panel === "more" && <PhoneMenuScrim />}
         {ready && <PhoneTools />}
       </div>
 
       {panel === "files" && <FilesSheet onClose={closePanel} />}
-      {panel === "more" && <PhoneDocumentMenu hasFields={fields.length > 0} />}
       {panel === "comments" && (
         <Sheet title={count === 0 ? "Comments" : `Comments · ${count}`} onDismiss={closePanel}>
           {commentMessage ? <p role="status">{commentMessage}</p> : <CommentsPanel threads={threads} />}

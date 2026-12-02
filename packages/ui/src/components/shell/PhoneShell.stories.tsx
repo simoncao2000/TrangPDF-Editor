@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 import { EditorFixture } from "../../../stories/fixtures";
 import { PhoneShell } from "./PhoneShell";
 
@@ -26,4 +27,14 @@ export const PhoneLight: Story = {
 export const PhoneDark: Story = {
   ...PhoneLight,
   globals: { theme: "dark", viewport: { value: "phone" } },
+};
+
+export const DocumentMenuOpen: Story = {
+  ...PhoneLight,
+  /** @param context The editor canvas and interactions. @returns After opening the document card. */
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Document menu" }));
+    await expect(canvas.getByRole("menu", { name: "Document menu" })).toBeVisible();
+    await expect(canvas.queryByRole("menuitem", { name: "Close file" })).toBeInTheDocument();
+  },
 };

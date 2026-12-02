@@ -29,46 +29,47 @@ export const Default: Story = {
       </div>
     </EditorFixture>
   ),
-  /** @param context The dock and its interactions. @returns After verifying the two-tap markup interaction. */
+  /** @param context The dock and its interactions. @returns After verifying one-tap menus. */
   play: async ({ canvas, userEvent }) => {
     const markup = await canvas.findByRole("button", { name: /^Markup/ });
     await userEvent.click(markup);
     await expect(markup).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.queryByRole("dialog")).toBeNull();
-    await userEvent.click(markup);
-    await canvas.findByRole("dialog", { name: /style$/ });
-    await userEvent.keyboard("{Escape}");
-    await expect(canvas.queryByRole("dialog")).toBeNull();
-    await expect(markup).toHaveFocus();
+    const menu = await canvas.findByRole("menu", { name: "Markup" });
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Underline" }));
+    await expect(menu).not.toBeInTheDocument();
 
     const draw = canvas.getByRole("button", { name: /^Draw/ });
     await userEvent.click(draw);
-    await userEvent.click(draw);
-    const drawing = canvas.getByRole("dialog", { name: "Draw style" });
+    const drawing = canvas.getByRole("dialog", { name: "Draw options" });
     await expect(within(drawing).getByRole("slider", { name: "Line width" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
-
-    const note = canvas.getByRole("button", { name: /^Note/ });
-    await userEvent.click(note);
-    await userEvent.click(note);
-    await expect(within(canvas.getByRole("dialog", { name: "Note style" })).getByRole("radiogroup")).toBeVisible();
-    await userEvent.keyboard("{Escape}");
+    await expect(draw).toHaveFocus();
 
     await userEvent.click(canvas.getByRole("button", { name: "More tools" }));
     await userEvent.click(canvas.getByRole("menuitemradio", { name: "Shapes" }));
     await userEvent.click(canvas.getByRole("button", { name: /^Shapes:/ }));
-    const shapes = canvas.getByRole("dialog", { name: /style$/ });
-    await userEvent.selectOptions(within(shapes).getByRole("combobox", { name: "Shape tool" }), "circle");
-    await userEvent.click(canvas.getByRole("button", { name: /^Shapes: Ellipse/ }));
-    await expect(canvas.getByRole("dialog", { name: "Ellipse style" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
+    const shapes = canvas.getByRole("menu", { name: "Shapes" });
+    await userEvent.click(within(shapes).getByRole("menuitemradio", { name: "Ellipse" }));
+    await expect(canvas.getByRole("button", { name: /^Shapes: Ellipse/ })).toHaveAttribute("aria-pressed", "true");
+  },
+};
 
-    await userEvent.click(canvas.getByRole("button", { name: "More tools" }));
-    await userEvent.click(canvas.getByRole("menuitemradio", { name: "Image" }));
-    await userEvent.click(canvas.getByRole("button", { name: /^Image/ }));
-    const image = canvas.getByRole("dialog", { name: "Image options" });
-    await expect(within(image).getByRole("button", { name: "Choose image…" })).toBeVisible();
-    await expect(within(image).getByRole("checkbox", { name: "Keep proportions when resizing" })).toBeVisible();
+export const MarkupWithOptions: Story = {
+  ...Default,
+  /** @param context The dock and interactions. @returns After opening Markup on the first tap. */
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Markup/ }));
+    await expect(canvas.getByRole("slider", { name: "Opacity" })).toBeVisible();
+    await expect(canvas.getByRole("menu", { name: "Markup" })).toBeVisible();
+  },
+};
+
+export const MoreOpen: Story = {
+  ...Default,
+  /** @param context The dock and interactions. @returns After opening More on the first tap. */
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More tools" }));
+    await expect(canvas.getByRole("menu", { name: "More tools" })).toBeVisible();
   },
 };
 
@@ -110,4 +111,31 @@ export const SelectedAnnotation: Story = {
 export const SelectedAnnotationDark: Story = {
   ...SelectedAnnotation,
   globals: { theme: "dark", viewport: { value: "phone" } },
+};
+
+export const NarrowSelectedProperties: Story = {
+  ...SelectedAnnotation,
+  parameters: {
+    viewport: {
+      options: {
+        narrowPhone: {
+          name: "Phone (320 px)",
+          styles: { width: "320px", height: "667px" },
+        },
+      },
+    },
+  },
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};
+
+export const NarrowShapesOptions: Story = {
+  ...NarrowSelectedProperties,
+  render: Default.render,
+  /** @param context The dock and interactions. @returns After opening the shape tool options. */
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More tools" }));
+    await userEvent.click(canvas.getByRole("menuitemradio", { name: "Shapes" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Shapes:/ }));
+    await expect(canvas.getByRole("slider", { name: "Line width" })).toBeVisible();
+  },
 };
