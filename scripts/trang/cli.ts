@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { chromium, webkit } from "playwright";
 import type { JSONReport, JSONReportSuite } from "playwright/types/testReporter";
 import { parse, parseSteps } from "./args";
+import { ci } from "./ci";
 import { drive } from "./drive";
 import { firstLine, launchBrowser, start, stopChildren, stripAnsi } from "./process";
 import { defaultUrl, portState, withServer } from "./server";
@@ -262,6 +263,8 @@ function execute(args: ReturnType<typeof parse>, out: string): Promise<Result> {
       return e2e(args.operands[0]!, args.project, out);
     case "bench":
       return bench(args.runs, out, args.dev ?? false);
+    case "ci":
+      return ci(args.operands[0]!, run);
     case "check":
       return check(args["fail-fast"] ?? false);
   }
