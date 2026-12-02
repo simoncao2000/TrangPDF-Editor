@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import { PHONE_SURFACE_MOTION } from "./phone-surface-motion";
 
 const MENU_STYLE = [
-  "absolute z-10 w-max min-w-48 max-w-[min(17rem,calc(100vw-16px))] max-h-[min(62dvh,460px)]",
+  "absolute z-10",
   "overflow-y-auto overscroll-contain rounded-[18px] bg-raised p-2 text-ink shadow-3 ring-1 ring-ink/9",
   "[scrollbar-width:none] outline-none",
 ].join(" ");
@@ -32,6 +32,7 @@ interface PhoneToolMenuProps {
   readonly anchorId: string;
   readonly alignEnd?: boolean;
   readonly below?: boolean;
+  readonly roomy?: boolean;
   readonly rows: readonly PhoneMenuRow[];
   readonly options?: ReactNode;
   readonly restoreOnOutsideTap?: boolean;
@@ -50,6 +51,7 @@ export function PhoneToolMenu({
   anchorId,
   alignEnd,
   below,
+  roomy = false,
   rows,
   options,
   restoreOnOutsideTap = false,
@@ -83,6 +85,10 @@ export function PhoneToolMenu({
       const rightLimit = document.documentElement.clientWidth - node.offsetWidth - 8;
       const offset = Math.max(8, Math.min(desired, rightLimit)) - desired;
       node.style.setProperty("--phone-menu-offset", `${offset}px`);
+      if (below) {
+        const viewport = window.visualViewport?.height ?? window.innerHeight;
+        node.style.setProperty("--phone-menu-height", `${Math.max(160, viewport - bounds.bottom - 16)}px`);
+      }
     }
     fit();
     if (!hasOptions) {
@@ -92,10 +98,14 @@ export function PhoneToolMenu({
     const observer = new ResizeObserver(fit);
     observer.observe(document.documentElement);
     observer.observe(node);
+    window.visualViewport?.addEventListener("resize", fit);
     /** @returns Nothing. */
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
   }
-  useLayoutEffect(positionMenu, [alignEnd, anchorId, hasOptions]);
+  useLayoutEffect(positionMenu, [alignEnd, anchorId, below, hasOptions]);
 
   /** @returns Cleanup for outside tap and Escape listeners. */
   function bindDismiss() {
@@ -227,7 +237,7 @@ export function PhoneToolMenu({
         <span className={`${ROW_ICON_STYLE} ${iconTone}`}>
           <Icon className="size-5" aria-hidden="true" />
         </span>
-        {name}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
         {checked && <Check className="ms-auto size-5 shrink-0" aria-hidden="true" />}
       </button>
     );
@@ -239,6 +249,11 @@ export function PhoneToolMenu({
   }
 
   const vertical = below ? "top-[calc(100%+8px)]" : "bottom-[calc(100%+13px)]";
+  const width =
+    hasOptions || roomy
+      ? "w-[min(--spacing(80),calc(100vw_-_--spacing(4)))] min-w-[min(--spacing(68),calc(100vw_-_--spacing(4)))]"
+      : "w-max min-w-48 max-w-[min(17rem,calc(100vw-16px))]";
+  const height = below ? "max-h-(--phone-menu-height)" : "max-h-[min(62dvh,460px)]";
   const horizontal = alignEnd ? "right-0 origin-bottom-right" : "left-0 origin-bottom-left";
   return (
     <div
@@ -248,7 +263,7 @@ export function PhoneToolMenu({
       tabIndex={-1}
       data-phone-menu
       onKeyDown={navigate}
-      className={`${MENU_STYLE} ${vertical} ${horizontal} ${PHONE_SURFACE_MOTION} translate-x-(--phone-menu-offset)`}
+      className={`${MENU_STYLE} ${width} ${height} ${vertical} ${horizontal} ${PHONE_SURFACE_MOTION} translate-x-(--phone-menu-offset)`}
     >
       {hasOptions && (
         <div className={`${OPTIONS_STYLE} ${rows.length ? "mb-1 border-b border-divider" : ""}`}>{options}</div>

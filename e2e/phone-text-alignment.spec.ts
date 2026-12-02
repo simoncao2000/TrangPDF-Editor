@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "playwright/test";
-import { corpus, openPdf, palette, rendered } from "./helpers";
+import { devices, expect, test, type Locator, type Page } from "playwright/test";
+import { corpus, expectTouchControls, openPdf, palette, rendered } from "./helpers";
 
 const fixtures = [
   { name: "fonts-truetype-subset", line: /^Edit text: Harbour/, baseline: 152, embedded: true },
@@ -102,6 +102,7 @@ for (const { name, line, baseline, embedded } of fixtures) {
 
 test("phone gestures format a selected text range and restore the tool dock", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright native touch dragging requires Chromium CDP");
+  await page.setViewportSize(devices["Pixel 7"].viewport);
   await page.goto("/app");
   await openPdf(page, corpus("fonts-standard14.pdf"));
   await palette(page, ">Edit text");
@@ -117,7 +118,9 @@ test("phone gestures format a selected text range and restore the tool dock", as
 
   const strip = page.getByRole("toolbar", { name: "Text formatting" });
   const dock = page.getByRole("toolbar", { name: "Tools", exact: true });
-  await expect(strip).toBeVisible();
+  await expectTouchControls(strip);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectTouchControls(strip);
   await expect(dock).toBeHidden();
   await expect(page.getByRole("textbox", { name: "Page text" })).toBeHidden();
 
@@ -125,6 +128,7 @@ test("phone gestures format a selected text range and restore the tool dock", as
   await expect(strip.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
   await strip.getByRole("button", { name: "Paragraph options" }).tap();
   const paragraph = page.getByRole("dialog", { name: "Paragraph options" });
+  await expectTouchControls(paragraph);
   await expect(paragraph.getByRole("button", { name: "Align centre" })).toBeVisible();
   await expect(paragraph.getByRole("button", { name: "Increase line spacing" })).toBeVisible();
   await expect(paragraph.getByRole("button", { name: "Increase space before" })).toBeVisible();
@@ -132,7 +136,7 @@ test("phone gestures format a selected text range and restore the tool dock", as
 
   await strip.getByRole("button", { name: "Text colour" }).tap();
   const colour = page.getByRole("dialog", { name: "Text colour" });
-  await expect(colour).toBeVisible();
+  await expectTouchControls(colour);
   await expect(strip).toBeHidden();
   await colour.getByRole("button", { name: "Back to paragraph formatting" }).tap();
   await expect(paragraph).toBeVisible();
@@ -146,6 +150,41 @@ test("phone gestures format a selected text range and restore the tool dock", as
   await first.dblclick();
   await expectSameFrame(before, page.locator("[data-text-editor-outline]"));
 });
+
+/** @param fixtures Playwright fixtures. @returns After verifying both phone widths and colour controls. */
+async function narrowFormatBar({ page }: { page: Page }) {
+  await page.setViewportSize(devices["Pixel 7"].viewport);
+  await page.goto("/app");
+  await openPdf(page, corpus("text.pdf"));
+  await palette(page, ">Add text");
+  const paper = (await (await rendered(page, 1)).boundingBox())!;
+  await page.touchscreen.tap(paper.x + 120, paper.y + 190);
+  const bar = page.getByRole("toolbar", { name: "Text formatting" });
+  await expectTouchControls(bar);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectTouchControls(bar);
+  const font = await bar.getByRole("button", { name: /^Font:/ }).boundingBox();
+  await bar.getByRole("button", { name: /^Font:/ }).tap();
+  const options = page.getByRole("listbox", { name: "Fonts" }).getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const names = (await options.allInnerTexts())
+    .filter((text) => !text.includes("Document font"))
+    .filter((text) => text.split("\n")[0]!.length <= 15)
+    .map((text) => text.split("\n")[0]!);
+  const longest = names.reduce((a, b) => (b.length > a.length ? b : a), "");
+  await options.filter({ hasText: longest }).first().tap();
+  const back = page.getByRole("button", { name: "Back to paragraph formatting" });
+  if (await back.isVisible()) await back.tap();
+  const fontButton = bar.getByRole("button", { name: /^Font:/ });
+  await expect(fontButton).toHaveAccessibleName(`Font: ${longest}`);
+  expect(await fontButton.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const bold = await bar.getByRole("button", { name: "Bold" }).boundingBox();
+  expect(bold!.y).toBeGreaterThanOrEqual(font!.y + font!.height);
+  await bar.getByRole("button", { name: "Text colour" }).tap();
+  await expectTouchControls(page.getByRole("dialog", { name: "Text colour" }));
+}
+
+test("phone gestures fit the Add text format bar and colour picker", narrowFormatBar);
 
 /** @param locator The frame. @returns Its page-relative bounding box. */
 async function pageFrameBox(locator: Locator) {

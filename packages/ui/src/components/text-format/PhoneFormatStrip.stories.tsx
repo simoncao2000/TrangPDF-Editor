@@ -32,3 +32,8 @@ export const ParagraphDark: Story = {
   globals: { theme: "dark", viewport: { value: "phone" } },
   args: { ...ParagraphLight.args, style: { ...textStyle, fontSize: null } },
 };
+
+export const NarrowParagraph: Story = {
+  ...ParagraphLight,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

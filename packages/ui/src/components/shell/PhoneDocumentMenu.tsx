@@ -220,6 +220,7 @@ export function PhoneDocumentMenu({ anchorId, hasFields }: { readonly anchorId: 
       anchorId={anchorId}
       alignEnd
       below
+      roomy
       restoreOnOutsideTap
       rows={rows}
       onPick={pick}

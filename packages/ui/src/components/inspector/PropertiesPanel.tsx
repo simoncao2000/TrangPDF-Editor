@@ -220,10 +220,12 @@ interface StyleControlsProps {
  */
 function StyleControls({ phone, fields, style, onChange }: StyleControlsProps) {
   return (
-    <>
+    <div className={phone ? "grid gap-x-3 gap-y-4 min-[360px]:grid-cols-2" : "contents"}>
       {fields.includes("color") && (
-        <div className="grid gap-2">
-          <span className="text-xs font-semibold text-muted">Colour</span>
+        <div className="col-span-full grid gap-2">
+          <span className={`font-semibold text-muted ${phone ? "text-sm" : "text-xs pointer-coarse:text-sm"}`}>
+            Colour
+          </span>
           <ColorSwatches
             phone={phone}
             label="Colour"
@@ -269,6 +271,6 @@ function StyleControls({ phone, fields, style, onChange }: StyleControlsProps) {
           onCommit={(fontSize) => onChange({ fontSize })}
         />
       )}
-    </>
+    </div>
   );
 }

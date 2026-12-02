@@ -1,5 +1,7 @@
 import { useId, useState } from "react";
 
+import { COARSE_RANGE, TOUCH_RANGE } from "./range-field-styles";
+
 interface RangeFieldProps {
   readonly phone?: boolean;
   readonly label: string;
@@ -37,7 +39,10 @@ export function RangeField({ phone, label, value, min, max, step, format, onComm
 
   return (
     <div className="grid gap-2">
-      <label htmlFor={id} className="flex justify-between gap-2 text-xs font-semibold text-muted">
+      <label
+        htmlFor={id}
+        className={`flex justify-between gap-2 font-semibold text-muted ${phone ? "text-sm" : "text-xs pointer-coarse:text-sm"}`}
+      >
         {label}
         <output htmlFor={id} className="text-ink tabular-nums">
           {format(draft)}
@@ -47,7 +52,7 @@ export function RangeField({ phone, label, value, min, max, step, format, onComm
         id={id}
         aria-label={phone ? label : undefined}
         type="range"
-        className={phone ? "range-field min-h-11" : "range-field"}
+        className={`range-field ${phone ? TOUCH_RANGE : COARSE_RANGE}`}
         style={{ ["--fill" as string]: `${fill}%` }}
         min={min}
         max={max}

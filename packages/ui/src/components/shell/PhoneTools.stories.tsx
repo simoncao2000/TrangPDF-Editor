@@ -115,16 +115,6 @@ export const SelectedAnnotationDark: Story = {
 
 export const NarrowSelectedProperties: Story = {
   ...SelectedAnnotation,
-  parameters: {
-    viewport: {
-      options: {
-        narrowPhone: {
-          name: "Phone (320 px)",
-          styles: { width: "320px", height: "667px" },
-        },
-      },
-    },
-  },
   globals: { theme: "light", viewport: { value: "narrowPhone" } },
 };
 
@@ -138,4 +128,9 @@ export const NarrowShapesOptions: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /^Shapes:/ }));
     await expect(canvas.getByRole("slider", { name: "Line width" })).toBeVisible();
   },
+};
+
+export const NarrowMarkupOptions: Story = {
+  ...MarkupWithOptions,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
 };
