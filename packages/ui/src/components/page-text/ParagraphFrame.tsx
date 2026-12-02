@@ -3,6 +3,8 @@ import type { PageFrame } from "@pdf-editor/core";
 import { memo, useEffect, useRef, type ComponentProps } from "react";
 import { TEXT_FRAME_DASH, TEXT_FRAME_RADIUS, TEXT_FRAME_STROKE, textFrameRect } from "../text-format/frame-edge";
 
+import { activateLine } from "./page-hit";
+
 /** Longest text in a frame's accessible name. */
 const LABEL_LENGTH = 60;
 
@@ -19,6 +21,7 @@ interface ParagraphFrameProps extends Omit<
   /** Hides the frame while one of its lines is being edited or dragged. */
   readonly hidden?: boolean;
   readonly selected?: boolean;
+  readonly onActivate?: () => void;
 }
 
 /**
@@ -35,6 +38,7 @@ export const ParagraphFrame = memo(function ParagraphFrame({
   hidden,
   selected,
   className,
+  onActivate,
   ...handlers
 }: ParagraphFrameProps) {
   const range = rangeId !== undefined;
@@ -61,7 +65,7 @@ export const ParagraphFrame = memo(function ParagraphFrame({
         tabIndex={hidden || withinRange ? -1 : 0}
         aria-label={range ? "Selected text range" : `Edit text: ${text.slice(0, LABEL_LENGTH)}`}
         aria-description={
-          range ? "Drag the border or use the arrow keys to move the range" : "Double-click to edit or drag to move"
+          range ? "Drag the border or use the arrow keys to move the range" : "Click to edit or drag to move"
         }
         {...box}
         rx={TEXT_FRAME_RADIUS}
@@ -80,6 +84,10 @@ export const ParagraphFrame = memo(function ParagraphFrame({
         strokeWidth={TEXT_FRAME_STROKE}
         strokeDasharray={withinRange ? undefined : TEXT_FRAME_DASH}
         {...handlers}
+        onClick={
+          /** @param event The click on the SVG button. @returns Nothing. */
+          (event) => activateLine(event, onActivate)
+        }
       />
       {range && (
         <rect

@@ -137,8 +137,7 @@ export async function bounds(target: Locator) {
 }
 
 /**
- * Double-clicks the middle of an element by position. The page's own hit surface sits above the line outlines and
- * resolves the line itself, so element-targeted clicks would be reported as intercepted.
+ * Double-clicks the middle of an element by position.
  * @param page Browser tab.
  * @param target Element to double-click.
  * @returns After the double-click.
@@ -149,10 +148,39 @@ export async function dblclickCenter(page: Page, target: Locator) {
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/**
+ * Checks the caret against the character boundary targeted by the pointer.
+ * @param editor The opened text editor.
+ * @param word The clicked word.
+ * @param expectedOffset The character offset at the click point in the fixture.
+ * @returns Completion of the caret assertion.
+ */
+export async function caretInsideWord(editor: Locator, word: string, expectedOffset: number) {
+  await expect
+    .poll(() =>
+      editor.evaluate(
+        /** @param root The editor. @param expectedWord The clicked word. @returns Its collapsed caret offset. */
+        (root, expectedWord) => {
+          const caret = window.getSelection();
+          const anchor = caret?.anchorNode;
+          if (!caret?.isCollapsed || !anchor || !root.contains(anchor) || anchor.textContent !== expectedWord) {
+            return null;
+          }
+          return caret.anchorOffset;
+        },
+        word,
+      ),
+    )
+    .toBe(expectedOffset);
+}
+
 /** @param page Browser tab. @param word Replacement word. @returns Edited and original line text. */
 export async function editWord(page: Page, word: string) {
   await palette(page, ">Edit text");
-  await dblclickCenter(page, page.getByRole("button", { name: /^Edit text: .*\p{L}/u }).first());
+  await page
+    .getByRole("button", { name: /^Edit text: .*\p{L}/u })
+    .first()
+    .click();
   const input = page.getByLabel("Page text", { exact: true });
   const before = await input.innerText();
   const after = before.replace(/\p{L}[\p{L}\p{M}]*/u, word);

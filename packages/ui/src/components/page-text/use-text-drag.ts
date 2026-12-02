@@ -1,4 +1,5 @@
 import { unionBounds } from "./line-range";
+import { POINTER_GESTURE_SLOP } from "./use-line-range-gesture";
 import type { PageFrame, PageTextObject, ScreenPoint } from "@pdf-editor/core";
 import type { PdfRect } from "@pdf-editor/shared";
 import { displayedSize, pdfRectToScreen, pdfToScreen, screenDeltaToPdf } from "@pdf-editor/core";
@@ -15,12 +16,19 @@ import {
 /** A press that moves less than this (CSS pixels) does not move the text. */
 const DRAG_THRESHOLD = 3;
 
+/** @param event The pointer event. @returns Whether any modifier is held. */
+function hasModifier(event: PointerEvent<SVGElement>): boolean {
+  return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+}
+
 interface Press {
   readonly pointerId: number;
   /** Every line that moves with the pressed one (just itself for a single line). */
   readonly lines: readonly PageTextObject[];
   readonly startX: number;
   readonly startY: number;
+  readonly canClick: boolean;
+  readonly threshold: number;
   readonly dragging: boolean;
   readonly box: SnapBox;
   readonly candidates: SnapCandidates;
@@ -38,7 +46,8 @@ export interface TextDrag {
   clear(): void;
   onPointerDown(event: PointerEvent<SVGElement>, object: PageTextObject, lines?: readonly PageTextObject[]): void;
   onPointerMove(event: PointerEvent<SVGElement>): void;
-  onPointerUp(event: PointerEvent<SVGElement>): void;
+  /** @param event The released pointer. @returns Whether this was an unmodified click. */
+  onPointerUp(event: PointerEvent<SVGElement>): boolean;
   onPointerCancel(event: PointerEvent<SVGElement>): void;
 }
 
@@ -121,6 +130,7 @@ export function useTextDrag(
     moving,
     guides,
     clear,
+    /** @param event The press. @param object The pressed line. @param lines The lines to move. @returns Nothing. */
     onPointerDown(event, object, lines = [object]) {
       if (event.button !== 0) return;
       event.stopPropagation();
@@ -130,6 +140,8 @@ export function useTextDrag(
         lines,
         startX: event.clientX,
         startY: event.clientY,
+        canClick: !hasModifier(event),
+        threshold: event.pointerType === "pen" ? POINTER_GESTURE_SLOP : DRAG_THRESHOLD,
         dragging: false,
         box: lines.length === 1 ? screenBoxOf(object, frame) : screenBounds(unionBounds([object, ...lines]), frame),
         candidates: candidatesFor(lines),
@@ -139,23 +151,28 @@ export function useTextDrag(
       const state = press.current;
       if (!state || state.pointerId !== event.pointerId) return;
       const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-      if (!state.dragging && distance < DRAG_THRESHOLD) return;
+      if (!state.dragging && distance < state.threshold) return;
       const { offset, guides: lines } = offsetOf(state, event);
       press.current = { ...state, dragging: true };
       setMoving({ lines: state.lines, offset });
       setGuides(lines.x === undefined && lines.y === undefined ? null : lines);
     },
+    /** @param event The release. @returns Whether this was an unmodified click. */
     onPointerUp(event) {
       const state = press.current;
-      if (!state || state.pointerId !== event.pointerId) return;
+      if (!state || state.pointerId !== event.pointerId) return false;
       press.current = null;
-      if (!state.dragging) return;
+      if (!state.dragging) {
+        const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+        return state.canClick && !hasModifier(event) && distance < state.threshold;
+      }
       const { offset } = offsetOf(state, event);
       setGuides(null);
       // Kept until the page redraws with the text moved.
       setMoving({ lines: state.lines, offset });
       const delta = screenDeltaToPdf(offset, frame);
       onMove(state.lines, delta.x, delta.y);
+      return false;
     },
     onPointerCancel(event) {
       if (press.current?.pointerId !== event.pointerId) return;

@@ -5,7 +5,6 @@ import { expect, test, type Page } from "playwright/test";
 import {
   bounds,
   corpus,
-  dblclickCenter,
   download,
   editWord,
   expectTouchControls,
@@ -546,7 +545,10 @@ test("mixed undo, redo and saved state", async ({ page }, info) => {
   states.push(await snapshot());
   expect(states.at(-1)![0]!.annotations.flat()).toContain("/Ink");
   await palette(page, ">Edit text");
-  await dblclickCenter(page, page.getByRole("button", { name: /^Edit text: Harbour/ }).first());
+  await page
+    .getByRole("button", { name: /^Edit text: Harbour/ })
+    .first()
+    .click();
   const editor = page.getByLabel("Page text", { exact: true });
   await editor.press("ControlOrMeta+a");
   await page

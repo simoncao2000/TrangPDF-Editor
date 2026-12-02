@@ -1,5 +1,6 @@
 import { isTextMarkup, type Annotation, type DocumentSession, type PageTextObject } from "@pdf-editor/core";
 import type { PdfPoint, PdfRect } from "@pdf-editor/shared";
+import type { MouseEvent } from "react";
 
 import type { Tool } from "../../state/annotation-store";
 
@@ -78,4 +79,13 @@ export const HOLD_TIME = 500;
  */
 export function isEditClick(pointerType: string, distance: number, duration: number, selected: boolean) {
   return !selected && distance < SELECT_DISTANCE && (pointerType !== "touch" || duration < HOLD_TIME);
+}
+
+/**
+ * @param event The click on the SVG button.
+ * @param onActivate Opens the line for editing.
+ * @returns Nothing.
+ */
+export function activateLine(event: Pick<MouseEvent, "detail">, onActivate?: () => void) {
+  if (event.detail === 0) onActivate?.();
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "playwright/test";
-import { corpus, openPdf, palette } from "./helpers";
+import { caretInsideWord, corpus, openPdf, palette } from "./helpers";
 
 const names = ["Courier", "Courier-Bold", "Courier-Oblique"];
 
@@ -48,9 +48,19 @@ test("marquee selects three lines, centers the range, and undoes it in one step"
   await palette(page, ">Edit text");
   await expect.poll(() => Promise.all(lines.map(geometry))).toEqual(before);
 
-  await first.dblclick();
+  const line = (await first.boundingBox())!;
+  await first.click({ position: { x: 2 + ((line.width - 4) * 2) / "Courier".length, y: line.height / 2 } });
   const after = await geometry(page.locator("[data-text-editor-outline]"));
   after.forEach((value, index) => expect(Math.abs(value - before[0]![index]!)).toBeLessThanOrEqual(0.5));
+
+  const editor = page.getByRole("textbox", { name: "Page text" });
+  await expect(editor).toBeFocused();
+  await caretInsideWord(editor, "Courier", 2);
+  await editor.getByText("Courier", { exact: true }).dblclick();
+  /** @returns The text selected by the browser. */
+  const selectedWord = () =>
+    page.evaluate(/** @returns The current selection text. */ () => window.getSelection()?.toString());
+  await expect.poll(selectedWord).toBe("Courier");
 });
 
 test("Shift toggles lines and dragging the range moves its members together", async ({ page }) => {
@@ -62,13 +72,15 @@ test("Shift toggles lines and dragging the range moves its members together", as
   );
   if (!first || !second || !third) throw new Error("Expected three lines");
   const range = page.getByRole("button", { name: "Selected text range" });
-  await first.click();
+  await first.click({ modifiers: ["Shift"] });
   await expect(first).toHaveAttribute("aria-pressed", "true");
-  await expect(range).toHaveCount(0);
+  await expect(range).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Page text" })).toHaveCount(0);
   await third.click({ modifiers: ["Shift"] });
   await expect(range).toHaveCount(1);
   await third.click({ modifiers: ["Shift"] });
-  await expect(range).toHaveCount(0);
+  await expect(third).toHaveAttribute("aria-pressed", "false");
+  await expect(range).toHaveCount(1);
   await second.click({ modifiers: ["Shift"] });
   await expect(range).toHaveCount(1);
 
@@ -111,6 +123,15 @@ test("keyboard extends and toggles a text range and announces its size", async (
   await page.keyboard.press("Shift+Space");
   await expect(first).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: "1 line selected" })).toHaveCount(1);
+
+  const editor = page.getByRole("textbox", { name: "Page text" });
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveText("Courier-Bold");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await first.focus();
+  await page.keyboard.press("Space");
+  await expect(editor).toHaveText("Courier");
 });
 
 test("editing a selected line and undoing leaves no stale range highlight", async ({ page }) => {
@@ -119,12 +140,12 @@ test("editing a selected line and undoing leaves no stale range highlight", asyn
   await palette(page, ">Edit text");
   const first = page.getByRole("button", { name: "Edit text: Courier", exact: true });
   const second = page.getByRole("button", { name: "Edit text: Courier-Bold", exact: true });
-  await first.click();
+  await first.click({ modifiers: ["Shift"] });
   await second.click({ modifiers: ["Shift"] });
   const range = page.getByRole("button", { name: "Selected text range" });
   await expect(range).toBeVisible();
 
-  await first.dblclick();
+  await first.click();
   const editor = page.getByRole("textbox", { name: "Page text" });
   await editor.fill("Changed text");
   await page.keyboard.press("Enter");
@@ -133,7 +154,7 @@ test("editing a selected line and undoing leaves no stale range highlight", asyn
   await expect(range).toHaveCount(0);
   await expect(page.locator("[data-text-line][data-selected]")).toHaveCount(0);
 
-  await edited.click();
+  await edited.click({ modifiers: ["Shift"] });
   await second.click({ modifiers: ["Shift"] });
   await expect(range).toBeVisible();
   await page.keyboard.press("Control+z");
@@ -141,7 +162,7 @@ test("editing a selected line and undoing leaves no stale range highlight", asyn
   await expect(range).toBeVisible();
   await expect(page.locator("[data-text-line][data-selected]")).toHaveCount(2);
 
-  await first.dblclick();
+  await first.click();
   await editor.fill("");
   await page.keyboard.press("Enter");
   await expect(first).toHaveCount(0);
@@ -149,7 +170,7 @@ test("editing a selected line and undoing leaves no stale range highlight", asyn
   await expect(first).toBeVisible();
 
   const third = page.getByRole("button", { name: "Edit text: Courier-Oblique", exact: true });
-  await first.click();
+  await first.click({ modifiers: ["Shift"] });
   await second.click({ modifiers: ["Shift"] });
   await third.click({ modifiers: ["Shift"] });
   const status = page.locator('[aria-live="polite"]').filter({ hasText: /lines selected/ });

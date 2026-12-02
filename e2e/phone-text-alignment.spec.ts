@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from "playwright/test";
-import { corpus, expectTouchControls, openPdf, palette, rendered } from "./helpers";
+import { bounds, caretInsideWord, corpus, expectTouchControls, openPdf, palette, rendered } from "./helpers";
 
 const fixtures = [
   { name: "fonts-truetype-subset", line: /^Edit text: Harbour/, baseline: 152, embedded: true },
@@ -8,6 +8,15 @@ const fixtures = [
 ] as const;
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+/** @param page The open PDF. @param zoom The target page zoom. @returns Completion of the zoom commands. */
+async function zoomTo(page: Page, zoom: number) {
+  const canvas = page.locator("[data-page-canvas]").first();
+  for (const step of [0.5, 0.75, 1, 1.25, 1.5, 2].filter((step) => step <= zoom)) {
+    await palette(page, ">Zoom in");
+    await expect.poll(async () => (await bounds(canvas)).width).toBe(816 * step);
+  }
+}
 
 for (const { name, line, baseline, embedded } of fixtures) {
   for (const zoom of [0.5, 1]) {
@@ -31,12 +40,7 @@ for (const { name, line, baseline, embedded } of fixtures) {
       });
       await page.goto("/app");
       await openPdf(page, corpus(name + ".pdf"));
-      for (const step of [0.5, 0.75, 1].filter((step) => step <= zoom)) {
-        await palette(page, ">Zoom in");
-        await expect
-          .poll(async () => (await page.locator("[data-page-canvas]").first().boundingBox())?.width)
-          .toBe(816 * step);
-      }
+      await zoomTo(page, zoom);
       await palette(page, ">Edit text");
       const target = page.getByRole("button", { name: line }).first();
       const canvas = await rendered(page, 1);
@@ -67,6 +71,9 @@ for (const { name, line, baseline, embedded } of fixtures) {
       }
       await page.evaluate(() => window.dispatchEvent(new Event("release-test-fonts")));
       await expect.poll(async () => (await draftInk(root)).opacity).toBe("1");
+      if (name === "fonts-standard14" && zoom === 1) {
+        await caretInsideWord(root, "Courier", 1);
+      }
       const draft = await draftInk(root);
       if (embedded && browserName === "webkit") expect(draft.faces).toHaveLength(1);
       const deltas = offset(draft);
@@ -85,7 +92,7 @@ for (const { name, line, baseline, embedded } of fixtures) {
           await palette(desktop, ">Edit text");
           const desktopTarget = desktop.getByRole("button", { name: line }).first();
           const desktopFrame = (await desktopTarget.boundingBox())!;
-          await desktopTarget.dblclick({ position: { x: 12, y: desktopFrame.height / 2 } });
+          await desktopTarget.click({ position: { x: 12, y: desktopFrame.height / 2 } });
           const desktopRoot = desktop.getByRole("textbox", { name: "Page text" });
           await expect(desktopRoot).toBeFocused();
           await expect.poll(async () => (await draftInk(desktopRoot)).opacity).toBe("1");
@@ -99,6 +106,63 @@ for (const { name, line, baseline, embedded } of fixtures) {
     });
   }
 }
+
+test("phone gestures place the caret at 200% page zoom", async ({ page }) => {
+  await page.goto("/app");
+  await openPdf(page, corpus("fonts-standard14.pdf"));
+  await zoomTo(page, 2);
+  await palette(page, ">Edit text");
+  const line = page.getByRole("button", { name: "Edit text: Courier", exact: true });
+  const frame = await bounds(line);
+  await line.tap({ position: { x: 2 + ((frame.width - 4) * 3) / "Courier".length, y: frame.height / 2 } });
+  const editor = page.getByRole("textbox", { name: "Page text" });
+  await expect(editor).toBeFocused();
+  await caretInsideWord(editor, "Courier", 3);
+});
+
+test("phone gestures place the caret on a rotated page", async ({ page }) => {
+  await page.goto("/app");
+  await openPdf(page, corpus("pages-rotated.pdf"));
+  await palette(page, ":3");
+  await rendered(page, 3);
+  await palette(page, ">Edit text");
+  const line = page.getByRole("button", { name: "Edit text: Page 3", exact: true });
+  await line.tap();
+  const editor = page.getByRole("textbox", { name: "Page text" });
+  await expect(editor).toBeFocused();
+  await caretInsideWord(editor, "Page 3", 3);
+});
+
+test("phone gestures scroll when a touch starts on a line and moves past tap slop", async ({ page }, info) => {
+  test.skip(info.project.name !== "pixel-7", "Native touch dragging requires Chromium CDP");
+  await page.goto("/app");
+  await openPdf(page, corpus("fonts-standard14.pdf"));
+  await zoomTo(page, 1);
+  await palette(page, ">Edit text");
+  const line = page.getByRole("button", { name: "Edit text: Courier-Oblique", exact: true });
+  await line.scrollIntoViewIfNeeded();
+  const viewport = page.getByLabel("Document pages");
+  /** @returns The document's vertical scroll offset. */
+  const scrollTop = () => viewport.evaluate((element) => element.scrollTop);
+  const before = await scrollTop();
+  const box = await bounds(line);
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    for (const distance of [15, 40, 80, 120]) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: start.x, y: start.y - distance }],
+      });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
+  await expect.poll(scrollTop).toBeGreaterThan(before);
+  await expect(page.getByRole("textbox", { name: "Page text" })).toHaveCount(0);
+});
 
 test("phone gestures format a selected text range and restore the tool dock", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright native touch dragging requires Chromium CDP");
@@ -147,7 +211,7 @@ test("phone gestures format a selected text range and restore the tool dock", as
   await expect(dock).toBeVisible();
 
   const before = await pageFrameBox(first);
-  await first.dblclick();
+  await first.tap();
   await expectSameFrame(before, page.locator("[data-text-editor-outline]"));
 });
 
