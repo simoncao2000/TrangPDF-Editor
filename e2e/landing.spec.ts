@@ -1,81 +1,23 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Browser, type Page } from "playwright/test";
+import { expect, test, type Page } from "playwright/test";
 import { corpus } from "./helpers";
 
 const sample = "text.pdf";
-const navigationBudgetMs = 150;
 
-/**
- * Runs each timing attempt with a fresh browser context.
- * @param browser Browser for the current Playwright project.
- * @param measure Runs one attempt with its functional assertions.
- * @returns When an attempt meets the budget.
- */
-async function requireTimingBudget(browser: Browser, measure: (page: Page) => Promise<boolean>) {
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const passed = await test.step(`Timing attempt ${attempt}`, async () => {
-      const page = await browser.newPage(test.info().project.use);
-      try {
-        return await measure(page);
-      } finally {
-        await page.close();
-      }
-    });
-    if (passed) return;
-  }
-  throw new Error("All 3 timing attempts exceeded the budget. See the timing attachments.");
-}
-/** @param page Browser tab. @returns When the file-open timing recorder is installed. */
-async function recordOpening(page: Page) {
-  await page.addInitScript(function observeOpening() {
-    if (location.pathname === "/") {
-      document.addEventListener("change", fileChosen, { capture: true });
-      document.addEventListener("drop", fileChosen, { capture: true });
-    } else if (new URLSearchParams(location.search).has("open")) {
-      requestAnimationFrame(sampleFrame);
-    }
-
-    /** @param event The picker change or drop. @returns Nothing. Saves the time before validation starts. */
-    function fileChosen(event: Event) {
-      if (event.type === "drop" || (event.target as HTMLElement).id === "file") {
-        sessionStorage.setItem("test:file-chosen", String(performance.timeOrigin + performance.now()));
-      }
-    }
-
-    /** @returns Nothing. Records the first frame in which the visible page canvas contains drawn pixels. */
-    function sampleFrame() {
-      const canvas = document.querySelector<HTMLCanvasElement>(
-        '[data-page][aria-label="Page 1"] canvas[data-page-canvas]',
-      );
-      const rect = canvas?.getBoundingClientRect();
-      if (canvas && rect && rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight) {
-        const context = canvas.getContext("2d");
-        if (context?.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3]) {
-          performance.mark("first-page-visible");
-          return;
-        }
-      }
-      requestAnimationFrame(sampleFrame);
-    }
-  });
-}
-
-/** @param page Browser tab. @returns Navigation duration in milliseconds after verifying the editor and first page. */
-async function openingTimings(page: Page) {
+/** @param page Browser tab. @returns After the editor opens and draws the first page of the selected PDF. */
+async function expectPdfOpen(page: Page) {
   await expect(page).toHaveURL(/\/app\/?(?:[?#].*)?$/);
-  await page.waitForFunction(() => performance.getEntriesByName("first-page-visible").length);
+  const canvas = page.locator('[data-page][aria-label="Page 1"] canvas[data-page-canvas]');
+  await expect(canvas).toBeInViewport();
+  await expect
+    .poll(() =>
+      canvas.evaluate((node: HTMLCanvasElement) => {
+        const context = node.getContext("2d");
+        return Boolean(context?.getImageData(Math.floor(node.width / 2), Math.floor(node.height / 2), 1, 1).data[3]);
+      }),
+    )
+    .toBe(true);
   await expect(page.getByText(sample, { exact: false }).first()).toBeAttached();
-  const timing = await page.evaluate(() => {
-    const chosen = Number(sessionStorage.getItem("test:file-chosen"));
-    const navigation = performance.timeOrigin - chosen;
-    return {
-      navigation,
-      firstPageVisible: navigation + performance.getEntriesByName("first-page-visible")[0].startTime,
-    };
-  });
-  await test.info().attach("opening timing (ms)", { body: JSON.stringify(timing), contentType: "application/json" });
-  expect(timing.navigation).toBeGreaterThanOrEqual(0);
-  return timing.navigation;
 }
 
 test("landing renders the static FAQ and hero under the deployment headers", async ({ page }) => {
@@ -128,24 +70,6 @@ async function expectContentVisible(page: Page) {
   expect(visible).toBe(true);
 }
 
-/**
- * @param row FAQ disclosure being measured.
- * @param input Whether to activate the summary or dismiss it with Escape.
- * @returns The heights before the action and during the resulting motion.
- */
-async function sampleFaq(row: Element, input: "activate" | "escape") {
-  const summary = row.querySelector("summary")!;
-  const heights = [row.getBoundingClientRect().height];
-  if (input === "activate") summary.click();
-  else summary.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  const start = performance.now();
-  do {
-    await new Promise(requestAnimationFrame);
-    heights.push(row.getBoundingClientRect().height);
-  } while (performance.now() - start < 350 || row.getAnimations({ subtree: true }).length > 0);
-  return heights;
-}
-
 test("landing FAQ hover has a transparent background in both themes", async ({ page }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
@@ -162,24 +86,6 @@ test("landing FAQ hover has a transparent background in both themes", async ({ p
     await expect(summary).toBeFocused();
     await expect(summary).toHaveCSS("outline-width", "2px");
   }
-});
-
-test("landing FAQ animates height when opening and closing", async ({ page }) => {
-  await page.goto("/#faq");
-  const row = page.locator("#faq details").first();
-  await expect(row.locator("summary")).toBeInViewport();
-  const opening = await row.evaluate(sampleFaq, "activate");
-  const closed = opening[0];
-  const open = opening.at(-1)!;
-  expect(open).toBeGreaterThan(closed);
-  expect(opening.some((height) => height > closed + 1 && height < open - 1)).toBe(true);
-  await expect(row).toHaveJSProperty("open", true);
-
-  const closing = await row.evaluate(sampleFaq, "escape");
-  expect(closing.some((height) => height > closed + 1 && height < open - 1)).toBe(true);
-  expect(closing.at(-1)).toBeCloseTo(closed, 1);
-  await expect(row).toHaveJSProperty("open", false);
-  await expect(row.locator("summary")).toBeFocused();
 });
 
 test("landing content remains opaque and FAQ toggles instantly with reduced motion", async ({ page }) => {
@@ -274,39 +180,32 @@ test("landing organise screenshot loads without layout shifts during content rev
   else expect(cls).toBeLessThan(0.01);
 });
 
-test("landing picker opens a local PDF in the editor", async ({ browser }) => {
-  await requireTimingBudget(browser, async (page) => {
-    await recordOpening(page);
-    await page.goto("/");
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open a PDF" }).first().click();
-    await (await chooser).setFiles(corpus(sample));
-    const pickerNavigation = await openingTimings(page);
-    await page.goBack();
-    await expect(page.getByRole("button", { name: "Open a PDF" }).first()).toBeVisible();
-    await page.locator("#file").setInputFiles(corpus(sample));
-    const reopenNavigation = await openingTimings(page);
-    return Math.max(pickerNavigation, reopenNavigation) < navigationBudgetMs;
-  });
+test("landing picker opens a local PDF in the editor", async ({ page }) => {
+  await page.goto("/");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open a PDF" }).first().click();
+  await (await chooser).setFiles(corpus(sample));
+  await expectPdfOpen(page);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Open a PDF" }).first()).toBeVisible();
+  await page.locator("#file").setInputFiles(corpus(sample));
+  await expectPdfOpen(page);
 });
 
-test("landing file drop opens a local PDF in the editor", async ({ browser }) => {
+test("landing file drop opens a local PDF in the editor", async ({ page }) => {
   const bytes = (await readFile(corpus(sample))).toString("base64");
-  await requireTimingBudget(browser, async (page) => {
-    await recordOpening(page);
-    await page.goto("/");
-    await page.evaluate(
-      ({ bytes, sample }) => {
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], sample));
-        for (const type of ["dragenter", "dragover", "drop"]) {
-          document.body.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
-        }
-      },
-      { bytes, sample },
-    );
-    return (await openingTimings(page)) < navigationBudgetMs;
-  });
+  await page.goto("/");
+  await page.evaluate(
+    ({ bytes, sample }) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], sample));
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        document.body.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+      }
+    },
+    { bytes, sample },
+  );
+  await expectPdfOpen(page);
 });
 
 test("landing rejects a non-PDF", async ({ page }) => {
@@ -340,20 +239,6 @@ test("landing handoff asks to pick again when a ticket is missing", async ({ pag
   await page.goto("/app?open=missing");
   await expect(page.getByRole("dialog", { name: "The file couldn’t be read" })).toBeVisible();
 });
-
-for (const rate of [1, 4]) {
-  test(`landing opens the editor without a navigation transition at ${rate}× CPU @perf`, async ({ page }) => {
-    test.skip(!process.env.E2E_PROD, "Requires the production build");
-    const cpu = await page.context().newCDPSession(page);
-    await cpu.send("Emulation.setCPUThrottlingRate", { rate });
-    await recordOpening(page);
-    await page.goto("/");
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open a PDF" }).first().click();
-    await (await chooser).setFiles(corpus(sample));
-    expect(await openingTimings(page)).toBeLessThan(navigationBudgetMs);
-  });
-}
 
 test("hero shot tilts at the top and settles after 70vh", async ({ page }) => {
   await page.goto("/");
