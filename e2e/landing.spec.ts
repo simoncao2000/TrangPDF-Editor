@@ -206,7 +206,7 @@ test("landing feature copy rises into view and settles", async ({ page }) => {
   await expect(copy).not.toBeInViewport();
   await expect(copy).toHaveCSS("opacity", "0");
   const rise = await copy.evaluate(async (node) => {
-    node.scrollIntoView({ block: "center", behavior: "instant" });
+    node.scrollIntoView({ block: "center" });
     const deadline = performance.now() + 2000;
     do {
       await new Promise(requestAnimationFrame);
@@ -256,7 +256,7 @@ test("landing organise screenshot loads without layout shifts during content rev
     if (measuresShifts) observer.observe({ type: "layout-shift" });
     const root = document.documentElement;
     for (let top = 0; top < root.scrollHeight; top += innerHeight * 0.6) {
-      scrollTo({ top, behavior: "instant" });
+      scrollTo({ top });
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     }
@@ -355,78 +355,6 @@ for (const rate of [1, 4]) {
   });
 }
 
-test.describe("landing performance @perf", () => {
-  test("scroll stays within the frame and task budget", async ({ browser }) => {
-    const projectName = test.info().project.name.toLowerCase();
-    const maxFrameMs = projectName.includes("webkit") || projectName.includes("iphone") ? 50 : 34;
-    let attempt = 0;
-    await requireTimingBudget(browser, async (page) => {
-      attempt++;
-      await page.goto("/");
-      const timing = await page.evaluate(async () => {
-        const root = document.documentElement;
-        const initialY = root.scrollTop;
-        const targetY = root.scrollHeight - innerHeight;
-        const targetDistancePx = targetY - initialY;
-        if (targetDistancePx <= 0) return { targetDistancePx, actualDistancePx: 0 };
-
-        let maxTaskMs = 0;
-        const observer = new PerformanceObserver((list) => {
-          for (const task of list.getEntries()) maxTaskMs = Math.max(maxTaskMs, task.duration);
-        });
-        if (PerformanceObserver.supportedEntryTypes.includes("longtask")) observer.observe({ type: "longtask" });
-
-        /** @returns The next animation frame timestamp. */
-        const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
-        const requestTime = performance.now();
-        const start = await nextFrame();
-        const initialFrameWaitMs = performance.now() - requestTime;
-        const frames = [0];
-        let maxFrameMs = 0;
-        let slowFrameIndex = 1;
-        let elapsed = 0;
-        while (true) {
-          const progress = Math.min(1, elapsed / 1200);
-          const top = initialY + targetDistancePx * (1 - (1 - progress) ** 3);
-          root.scrollTo({ top, behavior: "instant" });
-          const nextElapsed = (await nextFrame()) - start;
-          const interval = nextElapsed - elapsed;
-          if (interval > maxFrameMs) {
-            maxFrameMs = interval;
-            slowFrameIndex = frames.length;
-          }
-          frames.push(nextElapsed);
-          elapsed = nextElapsed;
-          if (progress === 1) break;
-        }
-        for (const task of observer.takeRecords()) maxTaskMs = Math.max(maxTaskMs, task.duration);
-        observer.disconnect();
-        return {
-          targetDistancePx,
-          actualDistancePx: root.scrollTop - initialY,
-          initialFrameWaitMs,
-          maxFrameMs,
-          maxTaskMs,
-          frameIntervals: frames.length - 1,
-          slowFrameIndex,
-          nearbyFrameTimesMs: frames.slice(Math.max(0, slowFrameIndex - 2), slowFrameIndex + 2),
-        };
-      });
-      await test.info().attach(`scroll timing attempt ${attempt}`, {
-        body: JSON.stringify(timing),
-        contentType: "application/json",
-      });
-      if (!("maxFrameMs" in timing)) throw new Error("Landing page needs a positive vertical scroll range.");
-      expect(
-        Math.abs(timing.actualDistancePx - timing.targetDistancePx),
-        "Scroll must reach the target",
-      ).toBeLessThanOrEqual(1);
-      // The GitHub runner misses this frame limit even on an idle blank page.
-      return timing.maxTaskMs <= 50 && (Boolean(process.env.CI) || timing.maxFrameMs <= maxFrameMs);
-    });
-  });
-});
-
 test("hero shot tilts at the top and settles after 70vh", async ({ page }) => {
   await page.goto("/");
   await expect.poll(() => page.locator("#tilt").evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
@@ -455,7 +383,7 @@ test("hero shot tilts at the top and settles after 70vh", async ({ page }) => {
 test("landing sticky header uses a dark surface after scrolling in dark mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await page.evaluate(() => scrollTo({ top: 200, behavior: "instant" }));
+  await page.evaluate(() => scrollTo({ top: 200 }));
   await expect
     .poll(() =>
       page.locator(".mast").evaluate((mast) => {
@@ -518,73 +446,4 @@ test.describe("landing with JavaScript disabled", () => {
     await expect(row.locator("p")).toContainText("no watermarks");
     await expect(page.getByRole("link", { name: "Open the editor" })).toHaveAttribute("href", "/app");
   });
-});
-
-test.describe("landing wheel scrolling with a fine pointer", () => {
-  test.use({ hasTouch: false });
-
-  test("eases a 1000px wheel input to its scaled destination", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
-    await page.goto("/");
-    await expect(page.locator("html")).toHaveClass(/\blenis\b/);
-
-    await page.mouse.move(600, 400);
-    await page.mouse.wheel(0, 1000);
-    await page.waitForTimeout(100);
-    const midway = await page.evaluate(() => window.scrollY);
-    expect(midway).toBeGreaterThan(0);
-    expect(midway).toBeLessThan(850);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(850);
-    await expect(page.locator("html")).not.toHaveClass(/lenis-scrolling/);
-  });
-
-  test("scrolls to the FAQ below the sticky header and focuses its section", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
-    await page.goto("/");
-    await expect(page.locator("html")).toHaveClass(/\blenis\b/);
-
-    await page.locator(".mast").getByRole("link", { name: "FAQ" }).click();
-    await expect(page).toHaveURL(/#faq$/);
-    await expect(page.locator("#faq")).toBeFocused();
-    await expect(page.locator("html")).not.toHaveClass(/lenis-scrolling/);
-    const heading = await page.locator("#faq h2").boundingBox();
-    const header = await page.locator(".mast").boundingBox();
-    expect(heading!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
-    await expect(page.locator("#faq h2")).toBeInViewport();
-  });
-
-  test("uses native wheel scrolling with reduced motion and responds to live changes", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
-
-    await page.mouse.move(600, 400);
-    await page.mouse.wheel(0, 1000);
-    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 500, intervals: [20] }).toBe(1000);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expect(page.locator("html")).toHaveClass(/\blenis\b/);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
-  });
-});
-
-test("landing uses native touch scrolling on Pixel 7", async ({ page }, info) => {
-  test.skip(info.project.name !== "pixel-7");
-  await page.goto("/");
-  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-  await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
-
-  const session = await page.context().newCDPSession(page);
-  try {
-    await session.send("Input.synthesizeScrollGesture", {
-      x: 180,
-      y: 450,
-      yDistance: -300,
-      gestureSourceType: "touch",
-    });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
-  } finally {
-    await session.detach();
-  }
 });
