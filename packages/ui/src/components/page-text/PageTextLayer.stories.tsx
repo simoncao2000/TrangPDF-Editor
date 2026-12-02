@@ -12,6 +12,16 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Click or tap a line to edit it at that point. Drag a line to move it. " +
+          "To format without opening the editor, Shift-click a line or toggle it with Shift+Space when focused. " +
+          "On a phone, hold a line to select it for formatting.",
+      },
+    },
+  },
   /** @returns The component on a sample PDF page. */
   render: () => (
     <EditorFixture sample="text">
@@ -90,6 +100,8 @@ export const SelectedRange: Story = {
     if (!first || !second) throw new Error("Expected two sample lines");
     await userEvent.keyboard("{Shift>}");
     await userEvent.click(first);
+    await expect(canvas.getByRole("button", { name: "Selected text range" })).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: "Page text" })).not.toBeInTheDocument();
     await userEvent.click(second);
     await userEvent.keyboard("{/Shift}");
     await expect(canvas.getByRole("button", { name: "Selected text range" })).toBeVisible();

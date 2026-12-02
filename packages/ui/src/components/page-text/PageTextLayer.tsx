@@ -154,7 +154,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
    * Touch edits a text line and zooms empty paper. Desktop double-click inserts on empty paper.
    * @param gesture The action requested by the pointer gesture.
    * @param clickPoint Client coordinates for the caret or zoom anchor.
-   * @param outline The outlined line that received the double-click.
+   * @param outline The outlined line that received the click.
    * @returns Completion of the hit test.
    */
   const editAt = async (
@@ -292,14 +292,6 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
               keyboardSpan.current = null;
               actions.current.blocks.select([object.id]);
             },
-            /** @param event The double click. @returns Nothing. */
-            onDoubleClick(event: React.MouseEvent<SVGRectElement>) {
-              if (event.shiftKey || touchPointer.current) return;
-              const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
-              if (!rect) return;
-              const point = { x: event.clientX, y: event.clientY };
-              void actions.current.editAt({ x: point.x - rect.left, y: point.y - rect.top }, "double", point, object);
-            },
             /** @param event The key pressed. @returns Nothing. */
             onKeyDown(event: KeyboardEvent<SVGRectElement>) {
               actions.current.onKeyDown(event, [object]);
@@ -318,7 +310,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                 return;
               }
               if (event.button !== 0) return;
-              if (event.shiftKey) blocks.select(toggleId(blocks.ids, object.id));
+              if (event.shiftKey) blocks.select(toggleId(blocks.ids, object.id), 1);
               else {
                 blocks.select([object.id]);
                 drag.onPointerDown(event, object);
@@ -331,10 +323,15 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
             },
             /** @param event The released pointer. @returns Nothing. */
             onPointerUp(event: PointerEvent<SVGRectElement>) {
-              const { gesture, drag, openLine } = actions.current;
+              const { gesture, drag, editAt, openLine } = actions.current;
+              const point = { x: event.clientX, y: event.clientY };
               if (event.pointerType === "touch") {
-                if (gesture.release(event)) openLine(object, { x: event.clientX, y: event.clientY });
-              } else drag.onPointerUp(event);
+                if (gesture.release(event)) openLine(object, point);
+                return;
+              }
+              if (!drag.onPointerUp(event)) return;
+              const rect = svg.current?.getBoundingClientRect();
+              if (rect) void editAt({ x: point.x - rect.left, y: point.y - rect.top }, "click", point, object);
             },
             /** @param event The cancelled pointer. @returns Nothing. */
             onPointerCancel(event: PointerEvent<SVGRectElement>) {

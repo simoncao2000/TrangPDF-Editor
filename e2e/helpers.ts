@@ -137,8 +137,7 @@ export async function bounds(target: Locator) {
 }
 
 /**
- * Double-clicks the middle of an element by position. The page's own hit surface sits above the line outlines and
- * resolves the line itself, so element-targeted clicks would be reported as intercepted.
+ * Double-clicks the middle of an element by position.
  * @param page Browser tab.
  * @param target Element to double-click.
  * @returns After the double-click.
@@ -152,7 +151,10 @@ export async function dblclickCenter(page: Page, target: Locator) {
 /** @param page Browser tab. @param word Replacement word. @returns Edited and original line text. */
 export async function editWord(page: Page, word: string) {
   await palette(page, ">Edit text");
-  await dblclickCenter(page, page.getByRole("button", { name: /^Edit text: .*\p{L}/u }).first());
+  await page
+    .getByRole("button", { name: /^Edit text: .*\p{L}/u })
+    .first()
+    .click();
   const input = page.getByLabel("Page text", { exact: true });
   const before = await input.innerText();
   const after = before.replace(/\p{L}[\p{L}\p{M}]*/u, word);

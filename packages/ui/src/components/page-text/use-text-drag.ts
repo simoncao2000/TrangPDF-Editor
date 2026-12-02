@@ -21,6 +21,7 @@ interface Press {
   readonly lines: readonly PageTextObject[];
   readonly startX: number;
   readonly startY: number;
+  readonly canClick: boolean;
   readonly dragging: boolean;
   readonly box: SnapBox;
   readonly candidates: SnapCandidates;
@@ -38,7 +39,8 @@ export interface TextDrag {
   clear(): void;
   onPointerDown(event: PointerEvent<SVGElement>, object: PageTextObject, lines?: readonly PageTextObject[]): void;
   onPointerMove(event: PointerEvent<SVGElement>): void;
-  onPointerUp(event: PointerEvent<SVGElement>): void;
+  /** @param event The released pointer. @returns Whether this was an unmodified click. */
+  onPointerUp(event: PointerEvent<SVGElement>): boolean;
   onPointerCancel(event: PointerEvent<SVGElement>): void;
 }
 
@@ -121,6 +123,7 @@ export function useTextDrag(
     moving,
     guides,
     clear,
+    /** @param event The press. @param object The pressed line. @param lines The lines to move. @returns Nothing. */
     onPointerDown(event, object, lines = [object]) {
       if (event.button !== 0) return;
       event.stopPropagation();
@@ -130,6 +133,7 @@ export function useTextDrag(
         lines,
         startX: event.clientX,
         startY: event.clientY,
+        canClick: !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey,
         dragging: false,
         box: lines.length === 1 ? screenBoxOf(object, frame) : screenBounds(unionBounds([object, ...lines]), frame),
         candidates: candidatesFor(lines),
@@ -145,17 +149,23 @@ export function useTextDrag(
       setMoving({ lines: state.lines, offset });
       setGuides(lines.x === undefined && lines.y === undefined ? null : lines);
     },
+    /** @param event The release. @returns Whether this was an unmodified click. */
     onPointerUp(event) {
       const state = press.current;
-      if (!state || state.pointerId !== event.pointerId) return;
+      if (!state || state.pointerId !== event.pointerId) return false;
       press.current = null;
-      if (!state.dragging) return;
+      if (!state.dragging) {
+        const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+        const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+        return state.canClick && !modified && distance < DRAG_THRESHOLD;
+      }
       const { offset } = offsetOf(state, event);
       setGuides(null);
       // Kept until the page redraws with the text moved.
       setMoving({ lines: state.lines, offset });
       const delta = screenDeltaToPdf(offset, frame);
       onMove(state.lines, delta.x, delta.y);
+      return false;
     },
     onPointerCancel(event) {
       if (press.current?.pointerId !== event.pointerId) return;

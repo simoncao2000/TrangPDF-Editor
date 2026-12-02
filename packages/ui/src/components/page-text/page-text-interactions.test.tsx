@@ -60,7 +60,7 @@ test("switching lines opens the clicked line after the current edit commits", as
   expect(edit).toHaveBeenCalledTimes(2);
 });
 
-test("a stationary line press leaves the page unchanged and a drag moves the line", async () => {
+test("a short line press allows editing and a drag moves the line", async () => {
   const { session, page } = await openPage();
   const from = { x: 100, y: 708 };
   const object = (await session.textObjectAt(page, from))!;
@@ -92,13 +92,18 @@ test("a stationary line press leaves the page unchanged and a drag moves the lin
   const click = { ...press, clientX: press.clientX + 1 };
   drag.onPointerDown(press, object);
   drag.onPointerMove(click);
-  drag.onPointerUp(click);
+  expect(drag.onPointerUp(click)).toBe(true);
   await session.settled();
   expect((await session.textObjectAt(page, from))?.bounds).toEqual(object.bounds);
+  const modified = { ...press, altKey: true };
+  drag.onPointerDown(modified, object);
+  expect(drag.onPointerUp(modified)).toBe(false);
   const release = { ...press, clientY: center.y + 100 };
   drag.onPointerDown(press, object);
+  expect(drag.onPointerUp(release)).toBe(false);
+  drag.onPointerDown(press, object);
   drag.onPointerMove(release);
-  drag.onPointerUp(release);
+  expect(drag.onPointerUp(release)).toBe(false);
   await session.settled();
   expect(await session.textObjectAt(page, from)).toBeNull();
   session.undo();

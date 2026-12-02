@@ -67,6 +67,17 @@ for (const { name, line, baseline, embedded } of fixtures) {
       }
       await page.evaluate(() => window.dispatchEvent(new Event("release-test-fonts")));
       await expect.poll(async () => (await draftInk(root)).opacity).toBe("1");
+      if (name === "fonts-standard14" && zoom === 1) {
+        /** @returns Whether the tap placed a collapsed caret inside the line. */
+        const caretInsideWord = () =>
+          page.evaluate(
+            /** @returns Whether the selection is a caret within Courier. */ () => {
+              const caret = window.getSelection();
+              return caret?.isCollapsed && caret.anchorOffset > 0 && caret.anchorOffset < "Courier".length;
+            },
+          );
+        await expect.poll(caretInsideWord).toBe(true);
+      }
       const draft = await draftInk(root);
       if (embedded && browserName === "webkit") expect(draft.faces).toHaveLength(1);
       const deltas = offset(draft);
@@ -85,7 +96,7 @@ for (const { name, line, baseline, embedded } of fixtures) {
           await palette(desktop, ">Edit text");
           const desktopTarget = desktop.getByRole("button", { name: line }).first();
           const desktopFrame = (await desktopTarget.boundingBox())!;
-          await desktopTarget.dblclick({ position: { x: 12, y: desktopFrame.height / 2 } });
+          await desktopTarget.click({ position: { x: 12, y: desktopFrame.height / 2 } });
           const desktopRoot = desktop.getByRole("textbox", { name: "Page text" });
           await expect(desktopRoot).toBeFocused();
           await expect.poll(async () => (await draftInk(desktopRoot)).opacity).toBe("1");
@@ -143,7 +154,7 @@ test("phone gestures format a selected text range and restore the tool dock", as
   await expect(dock).toBeVisible();
 
   const before = await pageFrameBox(first);
-  await first.dblclick();
+  await first.tap();
   await expectSameFrame(before, page.locator("[data-text-editor-outline]"));
 });
 
@@ -162,7 +173,7 @@ async function expectSameFrame(before: number[], outline: Locator) {
   after.forEach((value, index) => expect(Math.abs(value - before[index]!)).toBeLessThanOrEqual(0.5));
 }
 
-test("phone gestures hold one line, then move and clear a range", async ({ page, browserName }) => {
+test("phone gestures hold one text line, then move and clear a range", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright native touch dragging requires Chromium CDP");
   await page.goto("/app");
   await openPdf(page, corpus("fonts-standard14.pdf"));
