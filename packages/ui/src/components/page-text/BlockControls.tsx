@@ -21,6 +21,7 @@ interface BlockControlsProps {
   readonly paragraphId: string;
   readonly pageId: string;
   readonly revision: number;
+  readonly paragraphOpenByDefault?: boolean;
 }
 
 /**
@@ -29,14 +30,14 @@ interface BlockControlsProps {
  * @param props The paragraph, its page and the page's revision.
  * @returns The bar, its menus and the phone sheet, in a portal.
  */
-export function BlockControls({ paragraphId, pageId, revision }: BlockControlsProps) {
+export function BlockControls({ paragraphId, pageId, revision, paragraphOpenByDefault = false }: BlockControlsProps) {
   const wide = useMediaQuery(WIDE_LAYOUT_QUERY);
   const { style, selectionText, blockText, setStyle } = useTextStyle();
   const pageColors = useTextPageColors(pageId, revision);
   const hasParagraph = useParagraphControls((state) => state.selected !== null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [panel, setPanel] = useState<FormatPanel | null>(null);
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(paragraphOpenByDefault);
   const mountedPanel = useMenuPresence(panel, wide);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -87,12 +88,17 @@ export function BlockControls({ paragraphId, pageId, revision }: BlockControlsPr
         closePanel();
       }}
     >
-      {!wide && sheet && hasParagraph && <ParagraphSheet onClose={() => setSheet(false)} />}
+      {sheet && hasParagraph && (
+        <div className={wide ? "absolute top-0 left-full ml-2 w-64" : undefined}>
+          <ParagraphSheet onClose={() => setSheet(false)} />
+        </div>
+      )}
       <FormatBar
         style={style}
         panel={panel}
         onToggle={toggle}
         onSize={(fontSize) => setStyle({ fontSize })}
+        showDesktopParagraph={paragraphOpenByDefault}
         onParagraph={hasParagraph ? () => setSheet((open) => !open) : undefined}
         onPanel={(next, button) => {
           if (panel === next) {

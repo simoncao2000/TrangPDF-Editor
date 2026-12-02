@@ -13,6 +13,7 @@ interface FormatBarProps {
   onToggle(format: FormatToggle): void;
   /** Opens the paragraph options; shows a Paragraph button on the phone strip when given. */
   onParagraph?(): void;
+  readonly showDesktopParagraph?: boolean;
 }
 
 const BUTTON =
@@ -24,7 +25,15 @@ const BUTTON =
  * @param props The selection's style and formatting actions.
  * @returns A formatting toolbar.
  */
-export function FormatBar({ style, panel, onPanel, onSize, onToggle, onParagraph }: FormatBarProps) {
+export function FormatBar({
+  style,
+  panel,
+  onPanel,
+  onSize,
+  onToggle,
+  onParagraph,
+  showDesktopParagraph,
+}: FormatBarProps) {
   const [active, setActive] = useState(0);
   const family = displayFont(style);
 
@@ -135,7 +144,7 @@ export function FormatBar({ style, panel, onPanel, onSize, onToggle, onParagraph
         <button
           type="button"
           {...focus(7)}
-          className={`${BUTTON} hidden max-lg:grid`}
+          className={`${BUTTON} ${showDesktopParagraph ? "grid" : "hidden max-lg:grid"}`}
           aria-label="Paragraph options"
           aria-haspopup="dialog"
           onClick={onParagraph}
