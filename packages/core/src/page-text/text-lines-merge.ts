@@ -24,7 +24,6 @@ const MARKER = /^\s*(?:[•◦▪‣∙·]|(?:[*–—-]|\d{1,3}[.)])(?=\s))/;
 /** A fragment that is nothing but a marker. */
 const LONE_MARKER = /^\s*(?:[•◦▪‣∙·*–—-]|\d{1,3}[.)])\s*$/;
 
-/** The selected fragments on one visual line, left to right. */
 interface VisualLine {
   readonly lineIds: readonly string[];
   readonly marker?: { readonly lineId: string };

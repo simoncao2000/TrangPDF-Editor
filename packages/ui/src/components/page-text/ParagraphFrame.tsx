@@ -1,6 +1,6 @@
 import type { PdfRect } from "@pdf-editor/shared";
 import type { PageFrame } from "@pdf-editor/core";
-import type { ComponentProps } from "react";
+import { memo, useEffect, useRef, type ComponentProps } from "react";
 import { TEXT_FRAME_DASH, TEXT_FRAME_RADIUS, TEXT_FRAME_STROKE, textFrameRect } from "../text-format/frame-edge";
 
 /** Longest text in a frame's accessible name. */
@@ -18,7 +18,6 @@ interface ParagraphFrameProps extends Omit<
   readonly frame: PageFrame;
   /** Hides the frame while one of its lines is being edited or dragged. */
   readonly hidden?: boolean;
-  /** Whether the frame is selected. */
   readonly selected?: boolean;
 }
 
@@ -27,7 +26,7 @@ interface ParagraphFrameProps extends Omit<
  * @param props The bounds, text, the page frame and the pointer and key handlers.
  * @returns A focusable SVG rectangle.
  */
-export function ParagraphFrame({
+export const ParagraphFrame = memo(function ParagraphFrame({
   bounds,
   rangeId,
   withinRange,
@@ -40,6 +39,17 @@ export function ParagraphFrame({
 }: ParagraphFrameProps) {
   const range = rangeId !== undefined;
   const box = textFrameRect(bounds, frame);
+  const edge = useRef<SVGRectElement>(null);
+  useEffect(() => {
+    const target = edge.current;
+    if (!target) return;
+    /** @param event The touch drag on the range border. @returns Nothing. */
+    function preventScroll(event: TouchEvent) {
+      if (event.touches.length === 1 && event.cancelable) event.preventDefault();
+    }
+    target.addEventListener("touchmove", preventScroll, { passive: false });
+    return () => target.removeEventListener("touchmove", preventScroll);
+  }, [range]);
   return (
     <>
       <rect
@@ -48,7 +58,7 @@ export function ParagraphFrame({
         data-selected={selected ? "" : undefined}
         role="button"
         aria-pressed={selected ?? false}
-        tabIndex={0}
+        tabIndex={hidden || withinRange ? -1 : 0}
         aria-label={range ? "Selected text range" : `Edit text: ${text.slice(0, LABEL_LENGTH)}`}
         aria-description={
           range ? "Drag the border or use the arrow keys to move the range" : "Double-click to edit or drag to move"
@@ -73,6 +83,7 @@ export function ParagraphFrame({
       />
       {range && (
         <rect
+          ref={edge}
           {...box}
           {...handlers}
           data-annotation=""
@@ -85,4 +96,4 @@ export function ParagraphFrame({
       )}
     </>
   );
-}
+});

@@ -101,6 +101,7 @@ for (const { name, line, baseline, embedded } of fixtures) {
 }
 
 test("phone gestures format a selected text range and restore the tool dock", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright native touch dragging requires Chromium CDP");
   await page.goto("/app");
   await openPdf(page, corpus("fonts-standard14.pdf"));
   await palette(page, ">Edit text");
@@ -109,7 +110,7 @@ test("phone gestures format a selected text range and restore the tool dock", as
   const last = page.getByRole("button", { name: "Edit text: Courier-Oblique", exact: true }).first();
   await first.scrollIntoViewIfNeeded();
   await last.scrollIntoViewIfNeeded();
-  await holdDrag(page, first, last, browserName === "chromium");
+  await holdDrag(page, first, last);
   const range = page.getByRole("button", { name: "Selected text range" });
   await expect(range).toHaveCount(1);
   await expect(range).toHaveAttribute("stroke-dasharray", "4 3");
@@ -161,34 +162,85 @@ async function expectSameFrame(before: number[], outline: Locator) {
   after.forEach((value, index) => expect(Math.abs(value - before[index]!)).toBeLessThanOrEqual(0.5));
 }
 
+test("phone gestures hold one line, then move and clear a range", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright native touch dragging requires Chromium CDP");
+  await page.goto("/app");
+  await openPdf(page, corpus("fonts-standard14.pdf"));
+  await palette(page, ">Edit text");
+  const lines = ["Courier", "Courier-Bold", "Courier-Oblique"].map((name) =>
+    page.getByRole("button", { name: `Edit text: ${name}`, exact: true }).first(),
+  );
+  const [first, , last] = lines;
+  if (!first || !last) throw new Error("Expected three lines");
+  const format = page.getByRole("toolbar", { name: "Text formatting" });
+  const range = page.getByRole("button", { name: "Selected text range" });
+  const status = page.locator('[aria-live="polite"]').filter({ hasText: /line[s]? selected/ });
+  await first.scrollIntoViewIfNeeded();
+  await holdDrag(page, first, first);
+  await expect(status).toHaveText("1 line selected");
+  await expect(format).toBeVisible();
+  await format.getByRole("button", { name: "Done" }).tap();
+
+  await last.scrollIntoViewIfNeeded();
+  await holdDrag(page, first, last);
+  await expect(status).toHaveText("3 lines selected");
+  const before = await Promise.all(lines.map(pageFrameBox));
+  const box = (await range.boundingBox())!;
+  const edge = { x: box.x + box.width / 2, y: box.y + box.height };
+  await page.touchscreen.tap(edge.x, edge.y);
+  await expect(range).toBeVisible();
+  await expect(format).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [edge] });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: edge.x + 42, y: edge.y }],
+      modifiers: 1,
+    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], modifiers: 1 });
+  } finally {
+    await cdp.detach();
+  }
+  await expect
+    .poll(async () =>
+      (await Promise.all(lines.map(pageFrameBox))).map(([left], i) => Math.round(left! - before[i]![0]!)),
+    )
+    .toEqual([42, 42, 42]);
+  await expect(status).toHaveText("3 lines selected");
+  const paper = (await page.locator("[data-page-canvas]").first().boundingBox())!;
+  await page.touchscreen.tap(Math.min(paper.x + paper.width - 24, 350), edge.y + 50);
+  await expect(range).toHaveCount(0);
+  await expect(format).toBeHidden();
+  await palette(page, ">Undo");
+  await palette(page, ">Edit text");
+  await expect.poll(() => Promise.all(lines.map(pageFrameBox))).toEqual(before);
+});
+
 /**
  * @param page The open editor.
  * @param first The starting line.
  * @param last The ending line.
- * @param native Whether the project supports trusted touch dragging through CDP.
- * @returns Completion of the held drag.
+ * @returns Completion of the held gesture.
  */
-async function holdDrag(page: Page, first: Locator, last: Locator, native: boolean) {
+async function holdDrag(page: Page, first: Locator, last: Locator) {
   const a = (await first.boundingBox())!;
   const b = (await last.boundingBox())!;
   const start = { x: a.x + 12, y: a.y + a.height / 2 };
   const middle = { x: start.x, y: (a.y + b.y) / 2 + b.height / 2 };
   const end = { x: b.x + 12, y: b.y + b.height / 2 };
-  if (native) {
-    const cdp = await page.context().newCDPSession(page);
+  const cdp = await page.context().newCDPSession(page);
+  try {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
     await expect(first).toHaveAttribute("aria-pressed", "true");
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [middle] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    if (first !== last) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [middle] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
     await cdp.detach();
-    return;
   }
-  const pointer = { pointerType: "touch", pointerId: 42, isPrimary: true, button: 0, bubbles: true };
-  await first.dispatchEvent("pointerdown", { ...pointer, clientX: start.x, clientY: start.y });
-  await expect(first).toHaveAttribute("aria-pressed", "true");
-  await first.dispatchEvent("pointermove", { ...pointer, clientX: end.x, clientY: end.y });
-  await first.dispatchEvent("pointerup", { ...pointer, clientX: end.x, clientY: end.y });
 }
 
 /**

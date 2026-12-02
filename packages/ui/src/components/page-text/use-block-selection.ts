@@ -40,10 +40,10 @@ export interface BlockSelection {
   readonly range: {
     readonly id: string;
     readonly bounds: ReturnType<typeof unionBounds>;
-    readonly members: readonly [PageTextObject, PageTextObject, ...PageTextObject[]];
+    readonly members: readonly [PageTextObject, ...PageTextObject[]];
   } | null;
-  /** @param ids The selected lines. @returns Nothing. */
-  select(ids: readonly string[]): void;
+  /** @param ids The selected lines. @param minimum The minimum size for formatting. @returns Nothing. */
+  select(ids: readonly string[], minimum?: 1 | 2): void;
 }
 
 const EMPTY_IDS: readonly string[] = [];
@@ -59,22 +59,31 @@ const noFocus = (): void => undefined;
  */
 export function useBlockSelection({ pageId, objects, editing, active }: BlockSelectionInput): BlockSelection {
   const { session } = useEditorServices();
-  const [ids, setIds] = useState(EMPTY_IDS);
-  const [wasActive, setWasActive] = useState(active);
-  if (active !== wasActive) {
-    setWasActive(active);
-    if (!active) setIds(EMPTY_IDS);
+  const [selection, setSelection] = useState<{ ids: readonly string[]; minimum: 1 | 2 }>({
+    ids: EMPTY_IDS,
+    minimum: 2,
+  });
+  /** @param ids The selected lines. @param minimum The minimum size for formatting. @returns Nothing. */
+  const select = useCallback((ids: readonly string[], minimum: 1 | 2 = 2) => setSelection({ ids, minimum }), []);
+  const byId = useMemo(() => new Map(objects.map((object) => [object.id, object])), [objects]);
+  const surviving = selection.ids.filter((id) => byId.has(id));
+  if (!active && selection.ids.length) select(EMPTY_IDS);
+  else if (surviving.length !== selection.ids.length) {
+    select(surviving.length >= selection.minimum ? surviving : EMPTY_IDS, selection.minimum);
   }
+  const ids = active && !editing ? selection.ids : EMPTY_IDS;
   const extras = useRef<{ id: string; before: number; after: number } | null>(null);
   const paragraph = useMemo(() => {
-    if (!active || editing || ids.length < 2) return null;
-    const byId = new Map(objects.map((object) => [object.id, object]));
-    const selected = ids.flatMap((id) => byId.get(id) ?? []);
-    const [first, second, ...rest] = selected;
-    if (!first || !second) return null;
-    const members: [PageTextObject, PageTextObject, ...PageTextObject[]] = [first, second, ...rest];
-    return { id: JSON.stringify([pageId, ...[...ids].sort()]), bounds: unionBounds(members), members };
-  }, [active, editing, ids, objects, pageId]);
+    if (ids.length < selection.minimum) return null;
+    const [first, ...rest] = ids.flatMap((id) => byId.get(id) ?? []);
+    if (!first || rest.length + 1 < selection.minimum) return null;
+    const members: [PageTextObject, ...PageTextObject[]] = [first, ...rest];
+    return {
+      id: JSON.stringify([pageId, ...members.map(({ id }) => id).sort()]),
+      bounds: unionBounds(members),
+      members,
+    };
+  }, [byId, ids, pageId, selection.minimum]);
   const members = useMemo(() => paragraph?.members ?? [], [paragraph]);
   const rows = useMemo(() => buildVisualLines(members), [members]);
   const lines = useMemo(() => layoutLines(rows, members), [rows, members]);
@@ -91,15 +100,7 @@ export function useBlockSelection({ pageId, objects, editing, active }: BlockSel
       const change = runChangeOf(patch, sharedBlockStyle(members, markerIds), markerIds);
       const edits = planGroupEdits(members, change);
       if (!edits.length) return;
-      const size = patch.fontSize;
-      const guard =
-        size === undefined
-          ? { moves: [], overflow: false }
-          : planSizeGuard(
-              lines,
-              lines.map((line) => size / line.fontSize),
-              paragraph.bounds.x + paragraph.bounds.width,
-            );
+      /** @returns Completion of the font registration and format dispatch. */
       const run = async () => {
         if (patch.fontFamily || patch.fontChoice)
           await registerEditFonts(
@@ -107,17 +108,42 @@ export function useBlockSelection({ pageId, objects, editing, active }: BlockSel
             pageId,
             edits.flatMap(({ runs }) => runs),
           );
-        session.dispatch((content) =>
-          composeCommands("Format paragraph", [
-            ...(guard.moves.length ? [movePageTextLines(content, pageId, guard.moves)] : []),
-            formatPageTextGroup(content, pageId, members, change),
-          ]),
-        );
-        if (guard.overflow) useToast.getState().show("Some lines run past the paragraph edge");
+        const selectedIds = new Set(members.map(({ id }) => id));
+        // The worker owns page text. Retry if the document changes while its lines are being read.
+        for (;;) {
+          const snapshot = session.store.getState();
+          await session.settled();
+          const current = (await session.readTextObjects(pageId)).filter(({ id }) => selectedIds.has(id));
+          if (session.store.getState() !== snapshot) continue;
+          const [first, ...rest] = current;
+          if (!first || current.length < selection.minimum) return;
+          session.dispatch((content) => {
+            const rows = buildVisualLines(current);
+            const liveMarkers = rows.flatMap(({ marker }) => (marker ? [marker.lineId] : []));
+            const liveChange = runChangeOf(patch, sharedBlockStyle(current, liveMarkers), liveMarkers);
+            const liveLines = layoutLines(rows, current);
+            const size = patch.fontSize;
+            const bounds = unionBounds([first, ...rest]);
+            const guard =
+              size === undefined
+                ? { moves: [], overflow: false }
+                : planSizeGuard(
+                    liveLines,
+                    liveLines.map((line) => size / line.fontSize),
+                    bounds.x + bounds.width,
+                  );
+            if (guard.overflow) useToast.getState().show("Some lines run past the paragraph edge");
+            return composeCommands("Format paragraph", [
+              ...(guard.moves.length ? [movePageTextLines(content, pageId, guard.moves)] : []),
+              formatPageTextGroup(content, pageId, current, liveChange),
+            ]);
+          });
+          return;
+        }
       };
       run().catch((error: unknown) => fail("Could not format the paragraph", error));
     },
-    [fail, lines, markerIds, members, pageId, paragraph, session],
+    [fail, markerIds, members, pageId, paragraph, selection.minimum, session],
   );
 
   const align = useCallback(
@@ -173,18 +199,8 @@ export function useBlockSelection({ pageId, objects, editing, active }: BlockSel
   if (owner !== seenOwner) {
     // Another page took the selection: this page lets go of its own.
     setSeenOwner(owner);
-    if (owner !== undefined && owner !== pageId) setIds(EMPTY_IDS);
+    if (owner !== undefined && owner !== pageId) select(EMPTY_IDS);
   }
 
-  useEffect(() => {
-    if (!ids.length) return;
-    /** @param event The key pressed. @returns Nothing. */
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) setIds(EMPTY_IDS);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [ids]);
-
-  return { ids: active ? ids : EMPTY_IDS, range: paragraph, select: setIds };
+  return { ids, range: paragraph, select };
 }

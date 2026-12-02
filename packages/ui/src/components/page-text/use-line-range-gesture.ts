@@ -1,21 +1,28 @@
 import type { ScreenPoint } from "@pdf-editor/core";
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { marqueeIds, rectBetween, spanIds, type readingOrder } from "./line-range";
 
-type Press = { readonly pointer: number; readonly start: ScreenPoint } & (
+type Press = {
+  readonly pointer: number;
+  readonly start: ScreenPoint;
+  readonly svg: SVGSVGElement;
+  readonly target: SVGRectElement;
+} & (
   | { readonly kind: "marquee" }
   | { readonly kind: "touch"; readonly anchor: string; readonly timer: ReturnType<typeof setTimeout> }
   | { readonly kind: "range"; readonly anchor: string; readonly ids: readonly string[] }
 );
 
 type Lines = ReturnType<typeof readingOrder>;
+/** Movement threshold in CSS pixels. */
 const SLOP = 6;
+/** Touch hold duration in milliseconds. */
 const HOLD_MS = 450;
 
-/** @param event The captured gesture. @returns Its position relative to the page. */
-function pointOf(event: PointerEvent<SVGElement>): ScreenPoint {
-  const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
-  return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+/** @param svg The page overlay. @param event The gesture. @returns Its position relative to the page. */
+function pointOf(svg: SVGSVGElement, event: PointerEvent<SVGRectElement>): ScreenPoint {
+  const rect = svg.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
 /**
@@ -29,119 +36,147 @@ function pointOf(event: PointerEvent<SVGElement>): ScreenPoint {
 export function useLineRangeGesture(
   svg: RefObject<SVGSVGElement | null>,
   lines: Lines,
-  select: (ids: readonly string[]) => void,
+  select: (ids: readonly string[], minimum?: 1 | 2) => void,
   active: boolean,
 ) {
   const press = useRef<Press | null>(null);
   const [preview, setPreview] = useState<readonly string[] | null>(null);
   const [marquee, setMarquee] = useState<ReturnType<typeof rectBetween> | null>(null);
 
+  const previewIds = useRef<readonly string[] | null>(null);
+  const animation = useRef<number | null>(null);
+  const latestPoint = useRef<ScreenPoint | null>(null);
+  const marqueeStarted = useRef(false);
+
+  /** @param ids The highlighted lines. @returns Nothing. */
+  const showPreview = useCallback((ids: readonly string[] | null) => {
+    const current = previewIds.current;
+    if (ids === current || (ids && current?.length === ids.length && ids.every((id, i) => id === current[i]))) return;
+    previewIds.current = ids;
+    setPreview(ids);
+  }, []);
+
+  /** @returns Nothing. */
+  const clear = useCallback(() => {
+    const current = press.current;
+    press.current = null;
+    if (current?.kind === "touch") clearTimeout(current.timer);
+    if (current?.target.hasPointerCapture(current.pointer)) current.target.releasePointerCapture(current.pointer);
+    if (animation.current !== null) cancelAnimationFrame(animation.current);
+    animation.current = null;
+    latestPoint.current = null;
+    marqueeStarted.current = false;
+    showPreview(null);
+    setMarquee(null);
+  }, [showPreview]);
+
   useEffect(() => {
     const element = svg.current;
     if (!active || !element) return;
-    // A touch can scroll until it becomes a range. Prevent scrolling only after the hold arms.
     /** @param event The native touch event. @returns Nothing. */
     const stopRangeScroll = (event: TouchEvent) => {
       if (press.current?.kind === "range" && event.cancelable) event.preventDefault();
     };
-    /** @param event The key pressed. @returns Nothing. */
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const current = press.current;
-      if (current?.kind === "touch") clearTimeout(current.timer);
-      press.current = null;
-      setPreview(null);
-      setMarquee(null);
-    };
     element.addEventListener("touchmove", stopRangeScroll, { passive: false });
-    document.addEventListener("keydown", escape);
     return () => {
-      if (press.current?.kind === "touch") clearTimeout(press.current.timer);
-      press.current = null;
-      setPreview(null);
-      setMarquee(null);
+      clear();
       element.removeEventListener("touchmove", stopRangeScroll);
-      document.removeEventListener("keydown", escape);
     };
-  }, [active, svg]);
+  }, [active, clear, svg]);
 
   /** @param event The empty-page press. @returns Nothing. */
-  function startMarquee(event: PointerEvent<SVGElement>) {
-    if (!event.isPrimary || event.button !== 0 || press.current) return;
+  function startMarquee(event: PointerEvent<SVGRectElement>) {
+    const overlay = svg.current;
+    if (!overlay || !event.isPrimary || event.button !== 0 || press.current) return;
     select([]);
     if (event.pointerType === "touch") return;
-    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
-    press.current = { kind: "marquee", pointer: event.pointerId, start: pointOf(event) };
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    press.current = {
+      kind: "marquee",
+      pointer: event.pointerId,
+      start: pointOf(overlay, event),
+      svg: overlay,
+      target,
+    };
   }
 
   /** @param event The line press. @param anchor The pressed line id. @returns Nothing. */
-  function startTouch(event: PointerEvent<SVGElement>, anchor: string) {
-    if (!event.isPrimary || press.current) return;
-    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
-    const pointer = event.pointerId;
-    const start = pointOf(event);
+  function startTouch(event: PointerEvent<SVGRectElement>, anchor: string) {
+    const overlay = svg.current;
+    if (!overlay || !event.isPrimary || press.current) return;
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    const origin = { pointer: event.pointerId, start: pointOf(overlay, event), svg: overlay, target, anchor };
     /** @returns Nothing. */
     const hold = () => {
       const ids = [anchor];
-      press.current = { kind: "range", pointer, start, anchor, ids };
-      setPreview(ids);
+      press.current = { ...origin, kind: "range", ids };
+      showPreview(ids);
     };
-    press.current = { kind: "touch", pointer, start, anchor, timer: setTimeout(hold, HOLD_MS) };
+    press.current = { ...origin, kind: "touch", timer: setTimeout(hold, HOLD_MS) };
   }
 
-  /** @param event The current pointer position. @returns Nothing. */
-  function update(event: PointerEvent<SVGElement>) {
+  /** @returns Nothing. */
+  function updatePreview() {
+    animation.current = null;
     const current = press.current;
-    if (current?.pointer !== event.pointerId) return;
-    const point = pointOf(event);
+    const point = latestPoint.current;
+    if (!point || !current || current.kind === "touch") return;
     const rect = rectBetween(current.start, point);
-    if (current.kind === "touch") {
-      if (Math.hypot(rect.width, rect.height) >= SLOP) {
-        clearTimeout(current.timer);
-        press.current = null;
-      }
-      return;
-    }
     if (current.kind === "marquee") {
-      if (Math.hypot(rect.width, rect.height) < SLOP && !marquee) return;
+      if (!marqueeStarted.current && Math.hypot(rect.width, rect.height) < SLOP) return;
+      marqueeStarted.current = true;
       setMarquee(rect);
-      setPreview(marqueeIds(lines, rect));
+      showPreview(marqueeIds(lines, rect));
       return;
     }
     const [end] = marqueeIds(lines, rectBetween(point, point));
-    if (end) {
-      const ids = spanIds(lines, current.anchor, end);
-      press.current = { ...current, ids };
-      setPreview(ids);
-    }
+    if (!end) return;
+    const ids = spanIds(lines, current.anchor, end);
+    press.current = { ...current, ids };
+    showPreview(ids);
   }
 
-  /** @param event The pointer that finished. @returns Nothing. */
-  function cancel(event: PointerEvent<SVGElement>) {
+  /** @param event The current pointer position. @returns Nothing. */
+  function update(event: PointerEvent<SVGRectElement>) {
     const current = press.current;
     if (current?.pointer !== event.pointerId) return;
-    if (current.kind === "touch") clearTimeout(current.timer);
-    press.current = null;
-    setPreview(null);
-    setMarquee(null);
+    const point = pointOf(current.svg, event);
+    if (current.kind === "touch") {
+      if (Math.hypot(point.x - current.start.x, point.y - current.start.y) >= SLOP) clear();
+      return;
+    }
+    latestPoint.current = point;
+    if (animation.current === null) animation.current = requestAnimationFrame(updatePreview);
+  }
+
+  /** @param event The pointer that was cancelled. @returns Nothing. */
+  function cancel(event: PointerEvent<SVGRectElement>) {
+    if (press.current?.pointer === event.pointerId) clear();
   }
 
   /** @param event The released pointer. @returns Whether it was a short touch tap. */
-  function release(event: PointerEvent<SVGElement>): boolean {
+  function release(event: PointerEvent<SVGRectElement>): boolean {
     const current = press.current;
     if (current?.pointer !== event.pointerId) return false;
-    const point = pointOf(event);
+    const point = pointOf(current.svg, event);
     const rect = rectBetween(current.start, point);
-    if (current.kind === "marquee" && (marquee || Math.hypot(rect.width, rect.height) >= SLOP)) {
+    if (current.kind === "marquee" && (marqueeStarted.current || Math.hypot(rect.width, rect.height) >= SLOP)) {
       select(marqueeIds(lines, rect));
     }
     if (current.kind === "range") {
       const [end] = marqueeIds(lines, rectBetween(point, point));
-      select(end ? spanIds(lines, current.anchor, end) : current.ids);
+      const [last] = latestPoint.current
+        ? marqueeIds(lines, rectBetween(latestPoint.current, latestPoint.current))
+        : [];
+      const target = end ?? last;
+      const ids = target ? spanIds(lines, current.anchor, target) : current.ids;
+      select(ids, ids.length === 1 ? 1 : 2);
     }
-    cancel(event);
+    clear();
     return current.kind === "touch" && Math.hypot(rect.width, rect.height) < SLOP;
   }
 
-  return { preview, marquee, startTouch, startMarquee, update, release, cancel };
+  return { preview, marquee, startTouch, startMarquee, update, release, cancel, clear };
 }
