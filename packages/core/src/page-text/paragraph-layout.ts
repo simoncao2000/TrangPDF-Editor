@@ -3,7 +3,7 @@
  * space the lines by moving them, and how much room a larger font size needs. Positions are PDF points, y up.
  */
 import type { PageTextObject } from "./page-text";
-import type { PageTextParagraph } from "./paragraphs";
+import type { buildVisualLines } from "./text-lines-merge";
 
 /** How the lines of a paragraph line up. */
 export type ParagraphAlign = "left" | "center" | "right";
@@ -54,13 +54,16 @@ const RATIO_STEP = 100;
 
 /**
  * Builds the layout lines of a paragraph.
- * @param paragraph The paragraph.
+ * @param rows The selected layout rows.
  * @param objects The page's text objects.
  * @returns The lines, top to bottom; lines whose fragments are missing are left out.
  */
-export function layoutLines(paragraph: PageTextParagraph, objects: readonly PageTextObject[]): LayoutLine[] {
+export function layoutLines(
+  rows: ReturnType<typeof buildVisualLines>,
+  objects: readonly PageTextObject[],
+): LayoutLine[] {
   const byId = new Map(objects.map((object) => [object.id, object]));
-  return paragraph.lines.flatMap((line) => {
+  return rows.flatMap((line) => {
     const parts = line.lineIds.flatMap((id) => byId.get(id) ?? []);
     if (!parts.length) return [];
     const body = parts.find((part) => part.id !== line.marker?.lineId) ?? parts[0]!;

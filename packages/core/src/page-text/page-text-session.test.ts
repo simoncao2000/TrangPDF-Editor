@@ -4,7 +4,9 @@ import { createDocumentSession } from "../document/document-session";
 import type { EngineClient } from "../engine/engine-client";
 import { corpusFile, createTestEngine } from "../testing/fixtures";
 import { rotatePages } from "../document/commands";
-import { addPageText, editPageText, movePageText, movePageTextGroup } from "./page-text-commands";
+import { addPageText, editPageText, movePageText } from "./page-text-commands";
+
+import { composeCommands } from "./paragraph-format";
 
 let engine: EngineClient;
 
@@ -168,8 +170,15 @@ describe("page text in a session", () => {
     );
     const lines = [(await session.textObjectAt(pageId, FIRST_LINE))!, (await session.textObjectAt(pageId, second))!];
 
-    session.dispatch((content) => movePageTextGroup(content, pageId, lines, { dx: 20, dy: -100 }));
-    await session.settled();
+    session.dispatch((content) =>
+      composeCommands(
+        "Move text",
+        lines.map((line) => movePageText(content, pageId, line, { dx: 20, dy: -100 })),
+      ),
+    );
+    const after = await session.readTextObjects(pageId);
+    expect(after.find(({ id }) => id === lines[0]?.id)?.bounds.x).toBeCloseTo(lines[0]!.bounds.x + 20);
+    expect(after.find(({ id }) => id === lines[1]?.id)?.bounds.x).toBeCloseTo(lines[1]!.bounds.x + 20);
     expect(session.store.getState().undoLabel).toBe("Move text");
     expect(await session.textObjectAt(pageId, FIRST_LINE)).toBeNull();
     expect(await session.textObjectAt(pageId, second)).toBeNull();

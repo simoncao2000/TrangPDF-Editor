@@ -1,3 +1,4 @@
+import { expect, userEvent } from "storybook/test";
 import { PageCanvas } from "../viewer/PageCanvas";
 import { AnnotationLayer } from "../annotations/AnnotationLayer";
 import { PageViewport } from "../viewer/PageViewport";
@@ -78,4 +79,19 @@ export const PhoneEditTextLight: Story = {
 export const PhoneEditTextDark: Story = {
   ...PhoneEditTextLight,
   globals: { theme: "dark", viewport: { value: "phone" } },
+};
+
+export const SelectedRange: Story = {
+  ...Default,
+  /** @param context The story canvas. @returns Completion of the two-line selection. */
+  play: async ({ canvas }) => {
+    const lines = await canvas.findAllByRole("button", { name: /^Edit text:/ });
+    const [first, second] = lines;
+    if (!first || !second) throw new Error("Expected two sample lines");
+    await userEvent.keyboard("{Shift>}");
+    await userEvent.click(first);
+    await userEvent.click(second);
+    await userEvent.keyboard("{/Shift}");
+    await expect(canvas.getByRole("button", { name: "Selected text range" })).toBeVisible();
+  },
 };

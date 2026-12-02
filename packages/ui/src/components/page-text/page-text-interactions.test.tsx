@@ -1,5 +1,11 @@
 import { expect, mock, test } from "bun:test";
-import { createDocumentSession, movePageTextGroup, pdfRectToScreen, type PageFrame } from "@pdf-editor/core";
+import {
+  composeCommands,
+  createDocumentSession,
+  movePageText,
+  pdfRectToScreen,
+  type PageFrame,
+} from "@pdf-editor/core";
 import { corpusFile, createTestEngine } from "../../../../core/src/testing/fixtures";
 import type { PointerEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,6 +14,8 @@ import { commitPageDraft } from "./draft-commands";
 import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { EditorContext, type EditorContextValue } from "../../editor/context";
+import { PageTextEditor } from "./PageTextEditor";
+import { ParagraphFrame } from "./ParagraphFrame";
 import { useTextDrag, type TextDrag } from "./use-text-drag";
 
 /** @returns The fixture page and a session with real hit testing and undo. */
@@ -52,21 +60,23 @@ test("switching lines opens the clicked line after the current edit commits", as
   expect(edit).toHaveBeenCalledTimes(2);
 });
 
-test("an Edit text frame opens at the release point on click and moves without opening on drag", async () => {
+test("a stationary line press leaves the page unchanged and a drag moves the line", async () => {
   const { session, page } = await openPage();
   const from = { x: 100, y: 708 };
   const object = (await session.textObjectAt(page, from))!;
   const frame: PageFrame = { cropBox: { x: 0, y: 0, width: 612, height: 792 }, zoom: 1, rotation: 0 };
   const box = pdfRectToScreen(object.bounds, frame);
   const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-  const open = mock();
   let drag!: TextDrag;
   /** @returns An empty render that initializes the pointer handlers. */
   function Harness() {
-    drag = useTextDrag(
-      frame,
-      (lines, dx, dy) => session.dispatch((content) => movePageTextGroup(content, page, lines, { dx, dy })),
-      open,
+    drag = useTextDrag(frame, (lines, dx, dy) =>
+      session.dispatch((content) =>
+        composeCommands(
+          "Move text",
+          lines.map((line) => movePageText(content, page, line, { dx, dy })),
+        ),
+      ),
     );
     return null;
   }
@@ -83,13 +93,12 @@ test("an Edit text frame opens at the release point on click and moves without o
   drag.onPointerDown(press, object);
   drag.onPointerMove(click);
   drag.onPointerUp(click);
-  expect(open).toHaveBeenCalledWith(object, { x: click.clientX, y: click.clientY });
-  open.mockClear();
+  await session.settled();
+  expect((await session.textObjectAt(page, from))?.bounds).toEqual(object.bounds);
   const release = { ...press, clientY: center.y + 100 };
   drag.onPointerDown(press, object);
   drag.onPointerMove(release);
   drag.onPointerUp(release);
-  expect(open).not.toHaveBeenCalled();
   await session.settled();
   expect(await session.textObjectAt(page, from)).toBeNull();
   session.undo();
@@ -115,7 +124,7 @@ test.each([
   let drag!: TextDrag;
   /** @returns An empty render that initializes the pointer handlers. */
   function Harness() {
-    drag = useTextDrag(frame, move, undefined, [first, second, other]);
+    drag = useTextDrag(frame, move, [first, second, other]);
     return null;
   }
   renderToStaticMarkup(<Harness />);
@@ -161,4 +170,29 @@ test.each(["ink", "highlight"] as const)("%s cursor uses a fine 14px nib", (tool
   expect(svg).toContain('stroke-width="1"');
   expect(svg).toContain('fill="#2a2a26"');
   expect(svg).not.toContain("M12 19h8");
+});
+
+test("the draft uses the same outline geometry as the idle line", async () => {
+  const { session, page } = await openPage();
+  const object = await session.textObjectAt(page, { x: 100, y: 708 });
+  if (!object) throw new Error("Missing fixture line");
+  const frame: PageFrame = { cropBox: { x: 0, y: 0, width: 612, height: 792 }, zoom: 1.25, rotation: 0 };
+  const idle = renderToStaticMarkup(
+    <svg>
+      <ParagraphFrame frame={frame} bounds={object.bounds} text={object.text} />
+    </svg>,
+  );
+  const draft = renderToStaticMarkup(
+    <EditorContext.Provider value={{ session } as EditorContextValue}>
+      <PageTextEditor frame={frame} object={object} pageId={page} revision={0} onDone={mock()} />
+    </EditorContext.Provider>,
+  );
+  expect(draft).toContain(`left:${idle.match(/ x="([^"]+)"/)?.[1]}px;top:${idle.match(/ y="([^"]+)"/)?.[1]}px`);
+  const outline = draft.split('data-text-editor-outline=""')[1];
+  for (const attr of ["width", "height", "rx", "stroke-width", "stroke-dasharray"]) {
+    const idleAttr = idle.match(new RegExp(` ${attr}="([^"]+)"`))?.[0];
+    if (!idleAttr) throw new Error(`Missing attribute ${attr}`);
+    expect(outline).toContain(idleAttr);
+  }
+  await session.close();
 });

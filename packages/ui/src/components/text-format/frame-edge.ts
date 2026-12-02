@@ -1,4 +1,5 @@
-import type { ScreenPoint } from "@pdf-editor/core";
+import { pdfRectToScreen, type PageFrame, type ScreenPoint } from "@pdf-editor/core";
+import type { PdfRect } from "@pdf-editor/shared";
 
 /** Maximum distance inside the frame line that still counts as its edge. */
 const FRAME_EDGE_INNER_TOLERANCE = 1;
@@ -33,3 +34,19 @@ export function onFrameEdge(
 
 export const TEXT_FRAME_CLASS = "fill-none stroke-paper-focus";
 export const TEXT_FRAME_DASH = "4 3";
+
+/** Padding around page text, in CSS pixels. */
+export const TEXT_OUTLINE_GAP = 2;
+export const TEXT_FRAME_STROKE = 1;
+export const TEXT_FRAME_RADIUS = 2;
+
+/** @param bounds The text or range in PDF points. @param frame The page geometry. @returns Its dashed outline. */
+export function textFrameRect(bounds: PdfRect, frame: PageFrame): PdfRect {
+  const { left, top, width, height } = pdfRectToScreen(bounds, frame);
+  return {
+    x: left - TEXT_OUTLINE_GAP,
+    y: top - TEXT_OUTLINE_GAP,
+    width: width + 2 * TEXT_OUTLINE_GAP,
+    height: height + 2 * TEXT_OUTLINE_GAP,
+  };
+}

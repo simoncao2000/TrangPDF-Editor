@@ -1,4 +1,5 @@
-import { groupParagraphs, pageFrame, type FontStyle, type PageTextObject } from "@pdf-editor/core";
+import { unionBounds } from "./line-range";
+import { pageFrame, type FontStyle, type PageTextObject } from "@pdf-editor/core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ParagraphFrame } from "./ParagraphFrame";
 
@@ -66,61 +67,37 @@ const RESUME: readonly PageTextObject[] = [
   line("d3", "browser.", [50, 200, 40]),
 ];
 
-export const ResumeBlocks: Story = {
-  parameters: { docs: { description: { story: "One dashed frame per paragraph; wrapped lines share a frame." } } },
-  /** @returns A sample résumé page with a frame around each detected paragraph. */
-  render: () => (
-    <svg
-      width={PAGE.width}
-      height={PAGE.height}
-      className="bg-white"
-      role="img"
-      aria-label="Résumé with paragraph frames"
-    >
-      {groupParagraphs(RESUME).map((paragraph) => (
-        <ParagraphFrame
-          key={paragraph.id}
-          paragraph={paragraph}
-          text={RESUME.filter((l) => paragraph.lineIds.includes(l.id))
-            .map((l) => l.text)
-            .join(" ")}
-          frame={FRAME}
-        />
+/** @param props The selected example. @returns A sample page with line or range frames. */
+function Resume({ selected }: { readonly selected: boolean }) {
+  const [first, ...rest] = RESUME.slice(-3);
+  const chosen = selected && first ? ([first, ...rest] as const) : null;
+  return (
+    <svg width={PAGE.width} height={PAGE.height} className="bg-white" role="img" aria-label="Résumé">
+      {RESUME.filter((line) => !chosen?.includes(line)).map((line) => (
+        <ParagraphFrame key={line.id} bounds={line.bounds} text={line.text} frame={FRAME} />
       ))}
-      {RESUME.map((l) => (
+      {chosen && <ParagraphFrame bounds={unionBounds(chosen)} rangeId="resume" text="" frame={FRAME} selected />}
+      {RESUME.map((line) => (
         <text
-          key={l.id}
-          x={l.bounds.x}
-          y={PAGE.height - l.runs![0]!.baseline!.y}
-          fontSize={l.fontSize}
-          fontWeight={l.style.bold ? 700 : 400}
+          key={line.id}
+          x={line.bounds.x}
+          y={PAGE.height - line.runs![0]!.baseline!.y}
+          fontSize={line.fontSize}
+          fontWeight={line.style.bold ? 700 : 400}
         >
-          {l.text}
+          {line.text}
         </text>
       ))}
     </svg>
-  ),
+  );
+}
+
+export const IndividualLines: Story = {
+  /** @returns A sample with individual edit outlines. */
+  render: () => <Resume selected={false} />,
 };
 
-export const SelectedBlock: Story = {
-  parameters: {
-    docs: { description: { story: "A paragraph selected for formatting keeps its dashed frame, tinted." } },
-  },
-  /** @returns The résumé with its first bullet paragraph selected. */
-  render: () => {
-    const [first] = groupParagraphs(RESUME).filter((paragraph) => paragraph.lines.some((l) => l.marker));
-    return (
-      <svg width={PAGE.width} height={PAGE.height} className="bg-white" role="img" aria-label="Selected paragraph">
-        {groupParagraphs(RESUME).map((paragraph) => (
-          <ParagraphFrame
-            key={paragraph.id}
-            paragraph={paragraph}
-            text={paragraph.id}
-            frame={FRAME}
-            selected={paragraph.id === first?.id}
-          />
-        ))}
-      </svg>
-    );
-  },
+export const SelectedRange: Story = {
+  /** @returns A sample with a shared outline around three selected lines. */
+  render: () => <Resume selected />,
 };

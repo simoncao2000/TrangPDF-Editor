@@ -43,7 +43,7 @@ export function BlockControls({ paragraphId, pageId, revision }: BlockControlsPr
   useLayoutEffect(() => {
     /** @returns Nothing. */
     const measure = () => {
-      const frame = document.querySelector(`[data-paragraph="${CSS.escape(paragraphId)}"]`);
+      const frame = document.querySelector(`[data-text-range="${CSS.escape(paragraphId)}"]`);
       setRect(frame?.getBoundingClientRect() ?? null);
     };
     measure();

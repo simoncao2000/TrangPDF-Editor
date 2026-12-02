@@ -1,3 +1,11 @@
+import {
+  TEXT_FRAME_CLASS,
+  TEXT_FRAME_DASH,
+  TEXT_FRAME_RADIUS,
+  TEXT_FRAME_STROKE,
+  TEXT_OUTLINE_GAP,
+  textFrameRect,
+} from "../text-format/frame-edge";
 import { useFrameMove } from "../text-format/FrameEdges";
 import {
   CSS_PIXELS_PER_POINT,
@@ -80,16 +88,11 @@ interface PageTextEditorProps {
   readonly pageId: string;
   readonly revision: number;
   readonly clickPoint?: ScreenPoint;
-  /** Selects the line's paragraph: after Escape, or a triple-click, closes the editor. */
-  onSelectBlock?(): void;
   /** @param commit Completion of font registration and draft dispatch. @returns Nothing. */
   onPendingCommit?(commit: Promise<void>): void;
   /** @param runs The edited line, or null on cancel. @returns Nothing. */
   onDone(runs: readonly TextRun[] | null, offset?: { x: number; y: number }): void;
 }
-
-/** The click count that selects the whole paragraph. */
-const TRIPLE_CLICK = 3;
 
 /**
  * @param editor The text editor.
@@ -102,8 +105,6 @@ function hasCaretOnly(editor: LexicalEditor): boolean {
   });
 }
 
-/** Extra room around the edited line for the caret and glyph overhang. */
-const PAD = 2;
 /** Wait for the on-screen keyboard to settle before scrolling the line into view. */
 const REVEAL_SETTLE_MS = 300;
 /** Distance beyond the editor padding used to sample the page background. */
@@ -201,7 +202,6 @@ function Draft({
   revision,
   clickPoint,
   onPendingCommit,
-  onSelectBlock,
   onDone,
   source,
   defaults,
@@ -209,13 +209,12 @@ function Draft({
   readonly source: readonly TextRun[];
   readonly defaults: RunStyle;
 }) {
+  const outline = textFrameRect(object.bounds, frame);
   const frameBaseline = source[0]?.baseline;
   const movement = useFrameMove({
-    inset: PAD,
+    inset: TEXT_OUTLINE_GAP,
     skip: object.id,
-    ...(frameBaseline
-      ? { baseline: pdfToScreen(frameBaseline, frame).y - pdfRectToScreen(object.bounds, frame).top + PAD }
-      : {}),
+    ...(frameBaseline ? { baseline: pdfToScreen(frameBaseline, frame).y - outline.y } : {}),
   });
   const [editor] = useLexicalComposerContext();
   const { session } = useEditorServices();
@@ -224,8 +223,8 @@ function Draft({
   const [background, setBackground] = useState(() => cssColor(editorBackground([], object.color)));
   const scale = frame.zoom * CSS_PIXELS_PER_POINT;
   const box = pdfRectToScreen(object.bounds, frame);
-  const width = object.bounds.width * scale + 2 * PAD;
-  const height = object.bounds.height * scale + 2 * PAD;
+  const width = object.bounds.width * scale + 2 * TEXT_OUTLINE_GAP;
+  const height = object.bounds.height * scale + 2 * TEXT_OUTLINE_GAP;
   const touch = useMediaQuery(TOUCH_POINTER_QUERY);
   const inflate = focusZoomFactor(defaults.fontSize * scale, touch);
   useTextStyleDraft(editor, pageId, defaults, true);
@@ -273,20 +272,33 @@ function Draft({
       scale * inflate,
     );
     const baselinePoint = source[0]?.baseline;
-    const baseline = (baselinePoint ? pdfToScreen(baselinePoint, frame).y - box.top + PAD : height / 2) * inflate;
+    const baseline = (baselinePoint ? pdfToScreen(baselinePoint, frame).y - outline.y : height / 2) * inflate;
 
     /** @returns Nothing. */
     const fit = () => {
       const root = editor.getRootElement();
       if (!root || !marker.current) return;
-      fitEditorRuns(root, ctx, metrics, (width - 2 * PAD) * inflate);
+      fitEditorRuns(root, ctx, metrics, (width - 2 * TEXT_OUTLINE_GAP) * inflate);
       root.style.top = `${baseline - marker.current.offsetTop}px`;
     };
     fit();
     return editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
       if (dirtyElements.size || dirtyLeaves.size) fit();
     });
-  }, [box.top, defaults.fontFamily, editor, facesReady, frame, height, inflate, pageId, scale, session, source, width]);
+  }, [
+    outline.y,
+    defaults.fontFamily,
+    editor,
+    facesReady,
+    frame,
+    height,
+    inflate,
+    pageId,
+    scale,
+    session,
+    source,
+    width,
+  ]);
 
   useEffect(() => {
     if (!touch) return;
@@ -309,7 +321,7 @@ function Draft({
       ?.closest("[data-page]")
       ?.querySelector<HTMLCanvasElement>("canvas[data-page-canvas]");
     if (!canvas) return;
-    const reach = PAD + SAMPLE_GAP;
+    const reach = TEXT_OUTLINE_GAP + SAMPLE_GAP;
     const pixels = pixelsIn(canvas, {
       left: box.left - reach,
       top: box.top - reach,
@@ -375,7 +387,7 @@ function Draft({
       data-page-text-editor=""
       data-annotation=""
       className="absolute z-4"
-      style={{ left: box.left - PAD + movement.offset.x, top: box.top - PAD + movement.offset.y }}
+      style={{ left: outline.x + movement.offset.x, top: outline.y + movement.offset.y }}
     >
       {(movement.offset.x !== 0 || movement.offset.y !== 0) && (
         <div
@@ -384,8 +396,8 @@ function Draft({
           style={{
             left: -movement.offset.x,
             top: -movement.offset.y,
-            width: box.width + 2 * PAD,
-            height: box.height + 2 * PAD,
+            width: outline.width,
+            height: outline.height,
             backgroundColor: background,
           }}
         />
@@ -399,9 +411,9 @@ function Draft({
         style={
           {
             "--pdf-text-scale": `${scale * inflate}px`,
-            left: (box.width + 2 * PAD - width) / 2,
-            top: (box.height + 2 * PAD - height) / 2,
-            paddingInline: PAD * inflate,
+            left: (outline.width - width) / 2,
+            top: (outline.height - height) / 2,
+            paddingInline: TEXT_OUTLINE_GAP * inflate,
             fontSize: defaults.fontSize * scale * inflate,
             // Keep the PDF ink visible while a focused draft waits for its source faces and is refitted.
             opacity: facesReady ? undefined : 0,
@@ -412,20 +424,12 @@ function Draft({
         onPointerDownCapture={() => {
           interacted.current = true;
         }}
-        onClickCapture={(event) => {
-          if (event.detail < TRIPLE_CLICK) return;
-          event.preventDefault();
-          event.stopPropagation();
-          finish(true);
-          onSelectBlock?.();
-        }}
         onKeyDownCapture={(event) => {
           interacted.current = true;
           if (event.nativeEvent.isComposing || (event.key !== "Escape" && event.key !== "Enter")) return;
           event.preventDefault();
           event.stopPropagation();
           finish(event.key === "Enter");
-          if (event.key === "Escape") onSelectBlock?.();
         }}
       >
         {movement.edges}
@@ -447,6 +451,22 @@ function Draft({
         <SelectionAlwaysOnDisplay />
         <AutoFocusPlugin />
       </PageTextCover>
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-visible"
+        width={outline.width}
+        height={outline.height}
+      >
+        <rect
+          data-text-editor-outline=""
+          width={outline.width}
+          height={outline.height}
+          className={TEXT_FRAME_CLASS}
+          rx={TEXT_FRAME_RADIUS}
+          strokeWidth={TEXT_FRAME_STROKE}
+          strokeDasharray={TEXT_FRAME_DASH}
+        />
+      </svg>
       <PageTextControls editor={editor} pageId={pageId} revision={revision} offset={movement.offset} finish={finish} />
     </div>
   );
