@@ -70,27 +70,50 @@ async function readDraws(page: Page): Promise<{ first: PageDraw; fitted: PageDra
   return page.evaluate(() => ({ first: window.editorStartup.first!, fitted: window.editorStartup.fitted! }));
 }
 
-test("editor startup draws the first page at fit width and starts only one engine worker", async ({ page }) => {
-  test.skip(!process.env.E2E_PROD, "Requires production chunk names");
-  const workerRequests: number[] = [];
-  page.on("requestfinished", (request) => {
-    if (/\/assets\/engine\.worker-/.test(request.url())) workerRequests.push(request.timing().startTime);
-  });
-  await recordStartup(page);
-  await page.goto("/app");
-  const { first, fitted } = await readDraws(page);
-  expect(first).toEqual(fitted);
-  expect(Math.abs(first.height - first.cssHeight * first.dpr)).toBeLessThan(2);
-  expect(page.workers().filter((worker) => /\/assets\/engine\.worker-/.test(worker.url()))).toHaveLength(1);
-  const entryFinished = await page.evaluate(() => {
-    const entry = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).find((resource) =>
-      /\/assets\/editor-entry-/.test(resource.name),
-    );
-    return entry ? performance.timeOrigin + entry.responseEnd : 0;
-  });
-  expect(workerRequests).toHaveLength(1);
-  expect(workerRequests[0]).toBeLessThan(entryFinished);
-});
+test(
+  "editor startup draws the first page at fit width and starts only one engine worker",
+  /** @param fixtures The browser page. @returns Completion of the startup check. */
+  async ({ page }) => {
+    test.skip(!process.env.E2E_PROD, "Requires production chunk names");
+    let workerRequests = 0;
+    /** @param request The browser request. @returns Nothing. */
+    page.on("request", (request) => {
+      if (/\/assets\/engine\.worker-/.test(request.url())) workerRequests++;
+    });
+    /** @returns Nothing. Records when the page asks the browser to start the engine worker. */
+    await page.addInitScript(() => {
+      window.Worker = new Proxy(window.Worker, {
+        /**
+         * @param Worker The native worker constructor.
+         * @param args The constructor arguments.
+         * @param newTarget The constructor invoked by the caller.
+         * @returns The new worker.
+         */
+        construct(Worker, args, newTarget) {
+          if (/\/assets\/engine\.worker-/.test(String(args[0]))) performance.mark("engine-worker-construction");
+          return Reflect.construct(Worker, args, newTarget);
+        },
+      });
+    });
+    await recordStartup(page);
+    await page.goto("/app");
+    const { first, fitted } = await readDraws(page);
+    expect(first).toEqual(fitted);
+    expect(Math.abs(first.height - first.cssHeight * first.dpr)).toBeLessThan(2);
+    expect(page.workers().filter((worker) => /\/assets\/engine\.worker-/.test(worker.url()))).toHaveLength(1);
+    expect(workerRequests).toBe(1);
+
+    /** @returns When the page started worker construction and the editor entry fetch on the same clock. */
+    const { workerStart, entryStart } = await page.evaluate(() => {
+      const worker = performance.getEntriesByName("engine-worker-construction", "mark")[0];
+      const entry = performance
+        .getEntriesByType("resource")
+        .find((resource) => /\/assets\/editor-entry-/.test(resource.name));
+      return { workerStart: worker?.startTime ?? Infinity, entryStart: entry?.startTime ?? -Infinity };
+    });
+    expect(workerStart).toBeLessThanOrEqual(entryStart);
+  },
+);
 
 test("editor startup buffers PDFium when the server sends the wrong Wasm MIME type", async ({ page }) => {
   test.skip(!process.env.E2E_PROD, "Requires production Wasm assets");

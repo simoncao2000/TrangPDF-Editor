@@ -4,11 +4,13 @@ import { isEditClick, openTextHit, pageHit } from "./page-hit";
 import { commitPageDraft } from "./draft-commands";
 import { shouldZoomTap } from "../viewer/use-pinch-zoom";
 import {
+  annotationRevisionOf,
   composeCommands,
   movePageText,
   pageFrame,
   screenDeltaToPdf,
   screenToPdf,
+  type DocumentState,
   type PageTextObject,
   type ScreenPoint,
   type TextRun,
@@ -26,6 +28,7 @@ import {
 } from "react";
 import { useEditorServices } from "../../editor/hooks";
 import { useMediaQuery } from "../../hooks/use-media-query";
+import { useTextSelection, type PageTextSelection } from "../../state/text-selection-store";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { usePageTextObjects } from "../annotations/use-page-annotations";
 import type { PageDrawInfo } from "../viewer/use-page-geometry";
@@ -38,7 +41,7 @@ import { showPhoneParagraphStrip } from "../text-format/phone-format-dock";
 import { ParagraphFrame } from "./ParagraphFrame";
 import { SelectedText } from "./SelectedText";
 import { useBlockSelection } from "./use-block-selection";
-import { readingOrder, spanIds, toggleId } from "./line-range";
+import { readingOrder, selectionLineIds, spanIds, toggleId, unionBounds } from "./line-range";
 import { useLineRangeGesture } from "./use-line-range-gesture";
 import { useSelectText } from "./use-select-text";
 import { screenBoxOf, useTextDrag } from "./use-text-drag";
@@ -79,13 +82,45 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
     () => pageFrame(page.sourceGeometry, page.rotation, zoom),
     [page.sourceGeometry, page.rotation, zoom],
   );
-  const objects = usePageTextObjects(page.id, page.revision, tool === "editText");
-  const ordered = useMemo(() => readingOrder(objects, frame), [objects, frame]);
   const active = tool === "editText";
+  const selection = useTextSelection((state) => {
+    const current = state.selection;
+    return tool === "select" && current?.pageId === page.id && current.settled ? current : null;
+  });
+  const [formatSelection, setFormatSelection] = useState<{
+    selection: PageTextSelection;
+    ids: readonly string[];
+    session: typeof session;
+  } | null>(null);
+  const formatting =
+    !!formatSelection && formatSelection.selection === selection && formatSelection.session === session;
+  const objects = usePageTextObjects(page.id, page.revision, active || selection !== null);
+  const ordered = useMemo(() => (active ? readingOrder(objects, frame) : []), [active, objects, frame]);
+  const lineIds = useMemo(
+    () => (selection && !formatting ? selectionLineIds(objects, selection.rects, frame) : []),
+    [selection, formatting, objects, frame],
+  );
+  const selectionBounds = useMemo(() => {
+    if (!selection || formatting) return undefined;
+    const lines = lineIds.length
+      ? objects.filter(({ id }) => lineIds.includes(id))
+      : selection.rects.map((bounds) => ({ bounds }));
+    const [first, ...rest] = lines;
+    return first ? unionBounds([first, ...rest]) : undefined;
+  }, [formatting, lineIds, objects, selection]);
   const [editing, setEditing] = useState<PageTextObject | null>(null);
   const [editPoint, setEditPoint] = useState<ScreenPoint | undefined>();
 
-  const blocks = useBlockSelection({ pageId: page.id, objects, editing: editing !== null, active });
+  const blocks = useBlockSelection({
+    pageId: page.id,
+    objects,
+    editing: editing !== null,
+    active: active || formatting,
+  });
+  if (formatSelection && !formatting) {
+    setFormatSelection(null);
+    blocks.select([]);
+  }
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useLineRangeGesture(svg, ordered, blocks.select, active);
   const range = gesture.preview === null ? blocks.range : null;
@@ -129,7 +164,96 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
       ),
     );
   const drag = useTextDrag(frame, move, objects);
-  const selectText = useSelectText(page.id, frame);
+  const selectText = useSelectText(page.id, frame, tool === "select");
+
+  /** @returns Nothing. */
+  const clearSelection = () => useTextSelection.getState().select(null);
+
+  /** @returns Nothing. */
+  const openFormat = () => {
+    if (!selection || !lineIds.length) return;
+    setFormatSelection({ selection, ids: lineIds, session });
+    blocks.select(lineIds, 1);
+  };
+
+  useLayoutEffect(() => {
+    const id = page.id;
+    /** @returns Nothing. */
+    return () => {
+      const state = useTextSelection.getState();
+      if (state.selection?.pageId === id) state.select(null);
+    };
+  }, [page.id, session]);
+
+  useLayoutEffect(() => {
+    if (!selection) return;
+    /**
+     * @param state The new document snapshot.
+     * @param previous The document before the change.
+     * @returns Nothing.
+     */
+    function onDocumentChange(state: DocumentState, previous: DocumentState) {
+      if (useTextSelection.getState().selection !== selection) return;
+      const after = state.pages.find(({ id }) => id === page.id);
+      const revisionChanged = annotationRevisionOf(previous, page.id) !== annotationRevisionOf(state, page.id);
+      const undo =
+        state.redoLabel !== null &&
+        (state.pages !== previous.pages || state.annotationRevisions !== previous.annotationRevisions);
+      if (!after || undo) {
+        clearSelection();
+        return;
+      }
+      // Paragraph commands keep the selected IDs live while the text objects reload.
+      if (!revisionChanged) return;
+      if (!formatting || (state.undoLabel !== "Arrange paragraph" && state.undoLabel !== "Format paragraph")) {
+        clearSelection();
+      }
+    }
+    return session.store.subscribe(onDocumentChange);
+  }, [formatting, page.id, selection, session]);
+
+  useLayoutEffect(() => {
+    if (formatting && formatSelection.ids.length !== range?.members.length) clearSelection();
+  }, [formatting, formatSelection, range]);
+
+  useEffect(() => {
+    if (!selection) return;
+    /** @param event The press target. @returns Nothing. */
+    const dismissAway = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-selection-menu], [data-text-style-controls]"))
+        return;
+      useTextSelection.getState().select(null);
+    };
+    /** @param event The key pressed. @returns Nothing. */
+    const dismissEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const popup = 'button[aria-expanded="true"]:is([aria-label^="Font:"], [aria-label^="Text colour"])';
+      const phonePopup = '[role="dialog"]:is([aria-label="Font"], [aria-label="Text colour"])';
+      if (formatting && document.querySelector(`[data-text-style-controls] :is(${popup}, ${phonePopup}:not([inert]))`))
+        return;
+      if (formatting || document.activeElement?.closest("[data-selection-menu], [data-text-style-controls]")) {
+        svg.current?.querySelector<SVGRectElement>('[aria-label="Page text layer"]')?.focus({ preventScroll: true });
+      }
+      useTextSelection.getState().select(null);
+    };
+    document.addEventListener("pointerdown", dismissAway, true);
+    document.addEventListener("keydown", dismissEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissAway, true);
+      document.removeEventListener("keydown", dismissEscape, true);
+    };
+  }, [formatting, selection]);
+  useEffect(() => {
+    if (!selectedBlock || !formatting) return;
+    const pending = requestAnimationFrame(() => {
+      const toolbar = document.querySelector('[data-text-style-controls] [role="toolbar"]');
+      const button =
+        toolbar?.querySelector<HTMLElement>('button[tabindex="0"]') ?? toolbar?.querySelector<HTMLElement>("button");
+      button?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(pending);
+  }, [selectedBlock, formatting]);
+
   // The page's fresh text (read after a move, as the page redraws) replaces the drag preview.
   const { clear } = drag;
   useEffect(clear, [objects, clear]);
@@ -358,7 +482,8 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
             height={height}
             role={tool === "select" ? "group" : undefined}
             aria-label={tool === "select" ? "Page text layer" : undefined}
-            aria-description={tool === "select" ? "Click to edit, drag to select" : undefined}
+            tabIndex={tool === "select" ? 0 : undefined}
+            aria-description={tool === "select" ? "Drag or use Shift and arrow keys to select lines" : undefined}
             fill="transparent"
             className="pointer-events-auto cursor-text"
             onDoubleClick={(event) => {
@@ -370,7 +495,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                 y: event.clientY,
               });
             }}
-            {...(tool === "select" ? selectText : {})}
+            onKeyDown={tool === "select" ? selectText.onKeyDown : undefined}
             onPointerDown={(event) => {
               if (active) {
                 keyboardSpan.current = null;
@@ -414,7 +539,7 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
               {...lineHandlers.get(object.id)}
             />
           ))}
-        {range && (
+        {active && range && (
           <ParagraphFrame
             bounds={range.bounds}
             text=""
@@ -444,14 +569,31 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
           key={selectedBlock}
           pageId={page.id}
           revision={page.revision}
-          onDone={() => blocks.select([])}
+          paragraphOpenByDefault={formatting}
+          onDone={formatting ? clearSelection : () => blocks.select([])}
         />
       )}
       {selectedBlock && !showPhoneBlock && (
-        <BlockControls paragraphId={selectedBlock} pageId={page.id} revision={page.revision} />
+        <BlockControls
+          paragraphId={selectedBlock}
+          pageId={page.id}
+          revision={page.revision}
+          paragraphOpenByDefault={formatting}
+        />
       )}
       {drag.guides && <SnapGuides guides={drag.guides} />}
-      {tool === "select" && <SelectedText pageId={page.id} frame={frame} width={width} height={height} />}
+      {tool === "select" && (
+        <SelectedText
+          pageId={page.id}
+          frame={frame}
+          width={width}
+          height={height}
+          bounds={formatting ? range?.bounds : selectionBounds}
+          paragraphId={formatting ? selectedBlock : null}
+          formatting={formatting}
+          onFormat={lineIds.length ? openFormat : undefined}
+        />
+      )}
       {at && tool === "select" && (
         <Suspense fallback={null}>
           <NewTextEditor at={at} pageId={page.id} revision={page.revision} frame={frame} onDone={() => setAt(null)} />

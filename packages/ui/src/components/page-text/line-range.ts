@@ -31,6 +31,43 @@ export function marqueeIds(lines: readonly ScreenLine[], rect: PdfRect): readonl
   return lines.filter(({ bounds }) => intersects(rect, bounds)).map(({ id }) => id);
 }
 
+/**
+ * @param objects Page text.
+ * @param rects The selected portions of the text in PDF coordinates.
+ * @param frame Page geometry.
+ * @returns The best matching line IDs in on-screen reading order.
+ */
+export function selectionLineIds(
+  objects: readonly PageTextObject[],
+  rects: readonly PdfRect[],
+  frame: PageFrame,
+): readonly string[] {
+  const touched = new Set<PageTextObject>();
+  for (const rect of rects) {
+    let bestOverlap = 0;
+    let bestDistance = Infinity;
+    let matches: PageTextObject[] = [];
+    for (const line of objects) {
+      const { bounds } = line;
+      if (!intersects(rect, bounds)) continue;
+      const width = Math.min(rect.x + rect.width, bounds.x + bounds.width) - Math.max(rect.x, bounds.x);
+      const overlap = Math.min(rect.y + rect.height, bounds.y + bounds.height) - Math.max(rect.y, bounds.y);
+      if (width <= 0 || width < Math.min(rect.width, bounds.width) / 2 || overlap <= 0) continue;
+      const distance = Math.abs(rect.y + rect.height / 2 - bounds.y - bounds.height / 2);
+      if (overlap > bestOverlap || (overlap === bestOverlap && distance < bestDistance)) {
+        bestOverlap = overlap;
+        bestDistance = distance;
+        matches = [line];
+      } else if (overlap === bestOverlap && distance === bestDistance) {
+        matches.push(line);
+      }
+    }
+    if (!matches.length) return [];
+    for (const line of matches) touched.add(line);
+  }
+  return readingOrder([...touched], frame).map(({ id }) => id);
+}
+
 /** @param ids Current selection. @param id Pressed line. @returns Selection with the line toggled. */
 export function toggleId(ids: readonly string[], id: string): readonly string[] {
   return ids.includes(id) ? ids.filter((selected) => selected !== id) : [...ids, id];
@@ -44,7 +81,9 @@ export function spanIds(lines: readonly ScreenLine[], anchor: string, end: strin
 }
 
 /** @param lines A nonempty set of lines. @returns The union of their PDF bounds. */
-export function unionBounds(lines: readonly [PageTextObject, ...PageTextObject[]]): PdfRect {
+export function unionBounds(
+  lines: readonly [Pick<PageTextObject, "bounds">, ...Pick<PageTextObject, "bounds">[]],
+): PdfRect {
   const left = Math.min(...lines.map(({ bounds }) => bounds.x));
   const bottom = Math.min(...lines.map(({ bounds }) => bounds.y));
   const right = Math.max(...lines.map(({ bounds }) => bounds.x + bounds.width));
