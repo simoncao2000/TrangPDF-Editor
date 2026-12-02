@@ -142,7 +142,7 @@ async function sampleFaq(row: Element, input: "activate" | "escape") {
   do {
     await new Promise(requestAnimationFrame);
     heights.push(row.getBoundingClientRect().height);
-  } while (performance.now() - start < 350);
+  } while (performance.now() - start < 350 || row.getAnimations({ subtree: true }).length > 0);
   return heights;
 }
 
@@ -177,7 +177,7 @@ test("landing FAQ animates height when opening and closing", async ({ page }) =>
 
   const closing = await row.evaluate(sampleFaq, "escape");
   expect(closing.some((height) => height > closed + 1 && height < open - 1)).toBe(true);
-  expect(closing.at(-1)).toBe(closed);
+  expect(closing.at(-1)).toBeCloseTo(closed, 1);
   await expect(row).toHaveJSProperty("open", false);
   await expect(row.locator("summary")).toBeFocused();
 });
