@@ -33,9 +33,6 @@ body {
     400 18px/1.55 Inter,
     sans-serif;
 }
-html {
-  scroll-behavior: smooth;
-}
 body::before {
   content: "";
   position: absolute;
@@ -429,10 +426,5 @@ footer span {
   }
   footer span {
     margin-left: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
   }
 }

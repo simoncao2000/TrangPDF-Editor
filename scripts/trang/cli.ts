@@ -9,7 +9,7 @@ import { firstLine, launchBrowser, start, stopChildren, stripAnsi } from "./proc
 import { defaultUrl, portState, withServer } from "./server";
 import { openStory, serveStories, storyIds } from "./story-server";
 
-const checks = ["typecheck", "lint", "format:check", "test", "build"];
+const checks = ["typecheck", "lint", "format:check", "build", "test"];
 type Result = { ok?: boolean; results: unknown[]; artifacts?: string[] };
 
 /** @param argv Child argv. @param options Child cwd and environment. @returns Captured status and output. */
