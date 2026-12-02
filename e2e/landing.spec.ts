@@ -359,39 +359,68 @@ test.describe("landing performance @perf", () => {
   test("scroll stays within the frame and task budget", async ({ browser }) => {
     const projectName = test.info().project.name.toLowerCase();
     const maxFrameMs = projectName.includes("webkit") || projectName.includes("iphone") ? 50 : 34;
+    let attempt = 0;
     await requireTimingBudget(browser, async (page) => {
+      attempt++;
       await page.goto("/");
       const timing = await page.evaluate(async () => {
-        const measures = { maxFrameMs: 0, maxTaskMs: 0, frame: 0 };
-        let last = performance.now();
-        const frame = (now: number) => {
-          measures.maxFrameMs = Math.max(measures.maxFrameMs, now - last);
-          last = now;
-          measures.frame = requestAnimationFrame(frame);
-        };
-        measures.frame = requestAnimationFrame(frame);
+        const root = document.documentElement;
+        const initialY = root.scrollTop;
+        const targetY = root.scrollHeight - innerHeight;
+        const targetDistancePx = targetY - initialY;
+        if (targetDistancePx <= 0) return { targetDistancePx, actualDistancePx: 0 };
+
+        let maxTaskMs = 0;
         const observer = new PerformanceObserver((list) => {
-          for (const task of list.getEntries()) measures.maxTaskMs = Math.max(measures.maxTaskMs, task.duration);
+          for (const task of list.getEntries()) maxTaskMs = Math.max(maxTaskMs, task.duration);
         });
         if (PerformanceObserver.supportedEntryTypes.includes("longtask")) observer.observe({ type: "longtask" });
-        const start = performance.now();
-        const distance = document.documentElement.scrollHeight - innerHeight;
-        let progress = 0;
-        while (progress < 1) {
-          const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-          progress = Math.min(1, (now - start) / 1200);
-          document.documentElement.scrollTop = distance * (1 - (1 - progress) ** 3);
+
+        /** @returns The next animation frame timestamp. */
+        const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+        const requestTime = performance.now();
+        const start = await nextFrame();
+        const initialFrameWaitMs = performance.now() - requestTime;
+        const frames = [0];
+        let maxFrameMs = 0;
+        let slowFrameIndex = 1;
+        let elapsed = 0;
+        while (true) {
+          const progress = Math.min(1, elapsed / 1200);
+          const top = initialY + targetDistancePx * (1 - (1 - progress) ** 3);
+          root.scrollTo({ top, behavior: "instant" });
+          const nextElapsed = (await nextFrame()) - start;
+          const interval = nextElapsed - elapsed;
+          if (interval > maxFrameMs) {
+            maxFrameMs = interval;
+            slowFrameIndex = frames.length;
+          }
+          frames.push(nextElapsed);
+          elapsed = nextElapsed;
+          if (progress === 1) break;
         }
-        await new Promise(requestAnimationFrame);
-        cancelAnimationFrame(measures.frame);
-        for (const task of observer.takeRecords()) measures.maxTaskMs = Math.max(measures.maxTaskMs, task.duration);
+        for (const task of observer.takeRecords()) maxTaskMs = Math.max(maxTaskMs, task.duration);
         observer.disconnect();
-        return { maxFrameMs: measures.maxFrameMs, maxTaskMs: measures.maxTaskMs };
+        return {
+          targetDistancePx,
+          actualDistancePx: root.scrollTop - initialY,
+          initialFrameWaitMs,
+          maxFrameMs,
+          maxTaskMs,
+          frameIntervals: frames.length - 1,
+          slowFrameIndex,
+          nearbyFrameTimesMs: frames.slice(Math.max(0, slowFrameIndex - 2), slowFrameIndex + 2),
+        };
       });
-      await test.info().attach("scroll timing (ms)", {
+      await test.info().attach(`scroll timing attempt ${attempt}`, {
         body: JSON.stringify(timing),
         contentType: "application/json",
       });
+      if (!("maxFrameMs" in timing)) throw new Error("Landing page needs a positive vertical scroll range.");
+      expect(
+        Math.abs(timing.actualDistancePx - timing.targetDistancePx),
+        "Scroll must reach the target",
+      ).toBeLessThanOrEqual(1);
       return timing.maxTaskMs <= 50 && timing.maxFrameMs <= maxFrameMs;
     });
   });
