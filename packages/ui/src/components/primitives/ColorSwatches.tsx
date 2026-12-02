@@ -54,12 +54,13 @@ export function ColorSwatches({ phone, label, swatches, value, onChange }: Color
       ref={groupRef}
       role="radiogroup"
       aria-label={label}
-      className={phone ? "flex flex-wrap gap-0.5" : "flex flex-wrap gap-2"}
+      className={phone ? "flex flex-wrap" : "flex flex-wrap gap-2 pointer-coarse:gap-0"}
       onKeyDown={onKeyDown}
     >
       {swatches.map((swatch, index) => {
         const isChecked = index === checked;
         const { r, g, b } = swatch.color;
+        const color = `rgb(${r} ${g} ${b})`;
         return (
           <button
             key={swatch.name}
@@ -70,15 +71,17 @@ export function ColorSwatches({ phone, label, swatches, value, onChange }: Color
             title={swatch.name}
             tabIndex={isChecked || (checked === -1 && index === 0) ? 0 : -1}
             onClick={() => onChange(swatch.color)}
-            className={`grid ${phone ? "size-11 border-8 border-raised" : "size-7.5"} place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/14%)] transition-[transform,box-shadow] duration-(--duration-press) ease-out active:scale-[0.92] ${
-              isChecked ? "ring-2 ring-signal ring-offset-2 ring-offset-surface" : "hover:scale-105"
-            }`}
-            style={{ backgroundClip: phone ? "padding-box" : undefined, backgroundColor: `rgb(${r} ${g} ${b})` }}
+            className={`grid place-items-center rounded-full ${phone ? "size-11" : "size-7.5 pointer-coarse:size-11"}`}
           >
-            <Check
-              className={`size-3.5 transition-opacity duration-(--duration-press) ${isChecked ? "opacity-100" : "opacity-0"} ${luminance(swatch.color) > 0.5 ? "text-paper-ink" : "text-paper-field"}`}
-              aria-hidden="true"
-            />
+            <span
+              className={`grid place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/14%)] transition-[transform,box-shadow] duration-(--duration-press) ease-out active:scale-[0.92] ${phone ? "size-7" : "size-full pointer-coarse:size-7"} ${isChecked ? "ring-2 ring-signal ring-offset-2 ring-offset-surface" : "hover:scale-105"}`}
+              style={{ backgroundColor: color }}
+            >
+              <Check
+                className={`size-3.5 transition-opacity duration-(--duration-press) ${isChecked ? "opacity-100" : "opacity-0"} ${luminance(swatch.color) > 0.5 ? "text-paper-ink" : "text-paper-field"}`}
+                aria-hidden="true"
+              />
+            </span>
           </button>
         );
       })}

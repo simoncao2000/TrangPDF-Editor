@@ -10,3 +10,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = { args: { label: "Ink", swatches: SWATCHES, value: color, onChange: fn() } };
+
+export const PhoneSwatches: Story = {
+  args: { ...Default.args, phone: true },
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

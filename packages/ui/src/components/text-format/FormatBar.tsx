@@ -54,7 +54,7 @@ export function FormatBar({ style, panel, onPanel, onSize, onToggle, onParagraph
     <div
       role="toolbar"
       aria-label="Text formatting"
-      className="flex w-max items-center gap-0.5 rounded-xs bg-raised p-1 text-sm leading-none text-ink shadow-3 ring-1 ring-line select-none max-lg:w-full max-lg:justify-between max-lg:overflow-x-auto max-lg:rounded-none max-lg:bg-toolbar max-lg:px-1.5 max-lg:shadow-none"
+      className="flex w-max items-center gap-0.5 rounded-xs bg-raised p-1 text-sm leading-none text-ink shadow-3 ring-1 ring-line select-none max-lg:grid max-lg:w-full max-lg:grid-cols-6 max-lg:gap-y-0.5 max-lg:rounded-none max-lg:bg-toolbar max-lg:px-1.5 max-lg:shadow-none"
       onKeyDown={navigate}
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -64,15 +64,15 @@ export function FormatBar({ style, panel, onPanel, onSize, onToggle, onParagraph
         aria-label={`Font: ${family?.name ?? "Mixed"}`}
         aria-haspopup="dialog"
         aria-expanded={panel === "font"}
-        className={`${BUTTON} flex min-w-20 items-center justify-between gap-1 text-base whitespace-nowrap`}
+        className={`${BUTTON} flex min-w-20 items-center justify-between gap-1 text-base whitespace-nowrap max-lg:col-span-3`}
         onClick={(event) => onPanel("font", event.currentTarget)}
         style={{ fontFamily: family?.css }}
       >
-        {family?.name ?? "Mixed"}
-        <ChevronDown className="size-4 text-muted" aria-hidden="true" />
+        <span className="max-lg:truncate">{family?.name ?? "Mixed"}</span>
+        <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
       </button>
       <Divider />
-      <div className="flex items-center">
+      <div className="flex items-center max-lg:col-span-3 max-lg:grid max-lg:grid-cols-[2.75rem_1fr_2.75rem]">
         <button
           type="button"
           {...focus(1)}
@@ -84,10 +84,11 @@ export function FormatBar({ style, panel, onPanel, onSize, onToggle, onParagraph
           <Minus className="size-4" aria-hidden="true" />
         </button>
         <span
-          className="min-w-7 text-center font-semibold tabular-nums"
+          className="min-w-7 text-center font-semibold whitespace-nowrap tabular-nums max-lg:text-xs"
           aria-label={size === null ? "Mixed sizes" : `${size} points`}
         >
           {size ?? "Mixed"}
+          {size !== null && <span className="hidden max-lg:inline"> pt</span>}
         </span>
         <button
           type="button"

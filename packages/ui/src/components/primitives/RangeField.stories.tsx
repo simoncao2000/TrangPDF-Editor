@@ -11,3 +11,8 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: { label: "Opacity", value: 65, min: 0, max: 100, step: 5, format: percent, onCommit: fn() },
 };
+
+export const PhoneOpacity: Story = {
+  args: { ...Default.args, phone: true },
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

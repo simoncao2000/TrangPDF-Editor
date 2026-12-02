@@ -54,3 +54,18 @@ export const PhoneSheetDark: Story = {
   ...PhoneSheet,
   globals: { theme: "dark", viewport: { value: "phone" } },
 };
+
+export const NarrowPhoneSheet: Story = {
+  ...PhoneSheet,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};
+
+export const WideSheet: Story = {
+  globals: { theme: "light", viewport: { value: "desktop" } },
+  /** @returns The non-compact paragraph sheet, as the page text block controls render it. */
+  render: () => (
+    <div className="grid w-96">
+      <ParagraphSheet value={SAMPLE} onClose={noop} />
+    </div>
+  ),
+};

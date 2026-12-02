@@ -49,3 +49,8 @@ export const WithOptions: Story = {
     await expect(menu.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
   },
 };
+
+export const NarrowOptions: Story = {
+  ...WithOptions,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

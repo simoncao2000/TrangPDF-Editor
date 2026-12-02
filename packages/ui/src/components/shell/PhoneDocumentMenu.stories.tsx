@@ -32,3 +32,8 @@ export const ThemeChoices: Story = {
     await expect(canvas.getByRole("menuitemradio", { name: "System" })).toBeVisible();
   },
 };
+
+export const NarrowThemeChoices: Story = {
+  ...ThemeChoices,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

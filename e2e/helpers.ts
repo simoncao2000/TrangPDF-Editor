@@ -280,3 +280,46 @@ export async function pinch(page: Page, webkit: boolean, inward = false) {
     await session.detach();
   }
 }
+
+/** @param surface A phone toolbar, panel or menu card. @returns After its controls and width are checked. */
+export async function expectTouchControls(surface: Locator) {
+  await expect(surface).toBeVisible();
+  await expect
+    .poll(
+      /** @returns Undersized, clipped or covered controls, or horizontal overflow. */
+      () =>
+        surface.evaluate(
+          /** @param node The surface being measured. @returns A list of sizing failures. */
+          (node) => {
+            const controls = node.querySelectorAll<HTMLElement>('button, input, summary, [role="slider"]');
+            const failures = node.scrollWidth > node.clientWidth ? ["horizontal overflow"] : [];
+            const slack = 0.5;
+            for (const control of controls) {
+              const name = control.getAttribute("aria-label") ?? control.textContent ?? control.tagName;
+              if (!control.checkVisibility()) continue;
+              const { left, top, right, bottom, width, height } = control.getBoundingClientRect();
+              let clipped = false;
+              for (let up = control.parentElement; up && up !== node.parentElement; up = up.parentElement) {
+                const { overflowY } = getComputedStyle(up);
+                const scrolls = /auto|scroll/.test(overflowY) && up.scrollHeight > up.clientHeight + 1;
+                const box = up.getBoundingClientRect();
+                if (scrolls && (top < box.top || bottom > box.bottom)) clipped = true;
+              }
+              if (width === 0 || height === 0) failures.push(`${name}: empty ${width}×${height}`);
+              else if (width < 44 - slack || height < 44 - slack) failures.push(`${name}: ${width}×${height}`);
+              if (clipped) continue;
+              const x = (left + right) / 2;
+              const y = (top + bottom) / 2;
+              if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) {
+                failures.push(`${name}: outside viewport`);
+                continue;
+              }
+              const hit = document.elementFromPoint(x, y);
+              if (!hit || !(control === hit || control.contains(hit))) failures.push(`${name}: covered`);
+            }
+            return failures;
+          },
+        ),
+    )
+    .toEqual([]);
+}

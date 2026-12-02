@@ -18,3 +18,8 @@ export const PhoneDark: Story = {
   ...PhoneLight,
   globals: { theme: "dark", viewport: { value: "phone" } },
 };
+
+export const NarrowSwatches: Story = {
+  ...PhoneLight,
+  globals: { theme: "light", viewport: { value: "narrowPhone" } },
+};

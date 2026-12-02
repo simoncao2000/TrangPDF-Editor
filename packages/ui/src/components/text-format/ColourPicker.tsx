@@ -204,7 +204,7 @@ export function Swatches({ title, items, color, onChange }: SwatchProps) {
       <div
         role="group"
         aria-label={title}
-        className="mt-2 grid grid-cols-8 gap-1 max-lg:[grid-template-columns:repeat(auto-fill,minmax(44px,1fr))] max-lg:gap-0"
+        className="mt-2 grid grid-cols-8 gap-1 max-lg:grid-cols-[repeat(4,minmax(--spacing(11),1fr))] max-lg:gap-0"
       >
         {items.map(([name, value]) => (
           <button
@@ -212,11 +212,11 @@ export function Swatches({ title, items, color, onChange }: SwatchProps) {
             type="button"
             aria-pressed={color === value}
             aria-label={name}
-            className="grid aspect-square place-items-center rounded-pill max-lg:min-h-11 max-lg:min-w-11"
+            className="grid aspect-square place-items-center rounded-pill max-lg:aspect-auto max-lg:h-11 max-lg:min-w-11"
             onClick={() => onChange(value)}
           >
             <span
-              className="size-[80%] rounded-full ring-1 ring-line"
+              className="size-[80%] rounded-full ring-1 ring-line max-lg:size-7"
               style={{
                 backgroundColor: value,
                 outline: color === value ? "2px solid var(--signal)" : undefined,

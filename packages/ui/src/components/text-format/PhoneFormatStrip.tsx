@@ -1,7 +1,7 @@
 import { Check, ChevronDown, List, Minus, Plus } from "lucide-react";
 import type { FormatPanel } from "./FormatBar";
 import { colorHex, displayFont, type RunStyle } from "./text-runs";
-import { displayTextSize, stepTextSize, type TextStyle } from "./use-text-style";
+import { displayTextSize, stepTextSize, TEXT_STYLE_TOGGLES, type TextStyle } from "./use-text-style";
 
 interface PhoneFormatStripProps {
   readonly style: TextStyle;
@@ -14,7 +14,7 @@ interface PhoneFormatStripProps {
 }
 
 const BUTTON =
-  "grid size-11 shrink-0 touch-manipulation place-items-center rounded-md " +
+  "grid h-11 min-w-11 touch-manipulation place-items-center rounded-md " +
   "active:bg-hover aria-pressed:bg-pressed aria-expanded:bg-pressed disabled:text-disabled";
 
 /**
@@ -38,9 +38,7 @@ export function PhoneFormatStrip({
       role="toolbar"
       aria-label="Text formatting"
       onMouseDown={(event) => event.preventDefault()}
-      className={`flex min-h-12 items-center overflow-x-auto border-y border-divider bg-toolbar text-sm text-ink ${
-        onParagraph ? "" : "px-1"
-      }`}
+      className="grid grid-cols-[repeat(6,minmax(--spacing(11),1fr))] border-y border-divider bg-toolbar text-sm text-ink"
     >
       <button
         type="button"
@@ -48,14 +46,14 @@ export function PhoneFormatStrip({
         aria-haspopup="dialog"
         aria-expanded={panel === "font"}
         onClick={() => onPanel("font")}
-        className="flex h-11 min-w-11 flex-1 items-center gap-0.5 rounded-md px-1 text-left aria-expanded:bg-pressed"
+        className="col-span-3 flex h-11 min-w-11 items-center gap-0.5 rounded-md pr-1 pl-2 text-left aria-expanded:bg-pressed"
       >
         <span className="min-w-0 flex-1 truncate" style={{ fontFamily: font?.css }}>
           {font?.name ?? "Mixed"}
         </span>
         <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted" />
       </button>
-      <div role="group" aria-label="Font size" className="flex shrink-0 items-center">
+      <div role="group" aria-label="Font size" className="col-span-3 grid grid-cols-3">
         <button
           type="button"
           className={BUTTON}
@@ -67,11 +65,9 @@ export function PhoneFormatStrip({
         </button>
         <output
           aria-label={size === null ? "Mixed sizes" : `Font size ${size} points`}
-          className={`grid h-11 place-items-center text-xs font-semibold tabular-nums ${
-            onParagraph && size !== null ? "w-7" : "w-9"
-          }`}
+          className="grid h-11 place-items-center text-xs font-semibold whitespace-nowrap tabular-nums"
         >
-          {size ?? "Mixed"}
+          {size === null ? "Mixed" : `${size} pt`}
         </output>
         <button
           type="button"
@@ -83,24 +79,21 @@ export function PhoneFormatStrip({
           <Plus aria-hidden="true" className="size-4" />
         </button>
       </div>
-      <button
-        type="button"
-        aria-label="Bold"
-        aria-pressed={style.bold ?? "mixed"}
-        onClick={() => onChange({ bold: style.bold !== true })}
-        className={`${BUTTON} font-bold`}
-      >
-        B
-      </button>
-      <button
-        type="button"
-        aria-label="Italic"
-        aria-pressed={style.italic ?? "mixed"}
-        onClick={() => onChange({ italic: style.italic !== true })}
-        className={`${BUTTON} italic`}
-      >
-        I
-      </button>
+      {TEXT_STYLE_TOGGLES.map(
+        /** @param toggle The text style toggle and its display. @returns Its toolbar button. */
+        ([format, label, classes]) => (
+          <button
+            key={format}
+            type="button"
+            aria-label={format[0]!.toUpperCase() + format.slice(1)}
+            aria-pressed={style[format] ?? "mixed"}
+            onClick={() => onChange({ [format]: style[format] !== true })}
+            className={`${BUTTON} ${classes}`}
+          >
+            {label}
+          </button>
+        ),
+      )}
       <button
         type="button"
         aria-label="Text colour"

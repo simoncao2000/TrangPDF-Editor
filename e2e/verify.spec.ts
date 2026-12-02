@@ -7,6 +7,7 @@ import {
   corpus,
   download,
   editWord,
+  expectTouchControls,
   inspectPdf,
   openPalette,
   openPdf,
@@ -303,6 +304,9 @@ async function firstTapMenu({ page }: { page: Page }) {
   await expect(highlight).toHaveCSS("animation-duration", "0.42s");
   await expect(underline).toHaveCSS("animation-delay", "0.07s");
   const markupCard = toolbar.locator("[data-phone-menu]");
+  await expectTouchControls(markupCard);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectTouchControls(markupCard);
   await expect(markupCard).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(highlight).toBeFocused();
@@ -388,6 +392,14 @@ async function documentMenuDismissal({ page }: { page: Page }) {
   await expect(annotations).toHaveCount(before);
 
   await documentKey.tap();
+  await expectTouchControls(card);
+  for (const row of await menu.locator("[data-phone-menu-row]").all()) {
+    await row.evaluate(
+      /** @param node The command to reveal. @returns Nothing. */
+      (node) => node.scrollIntoView({ block: "center" }),
+    );
+    await expect(row).toBeInViewport({ ratio: 1 });
+  }
   await menu.getByRole("menuitem", { name: "Settings" }).tap();
   await expect(menu.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
   const last = menu.getByRole("menuitem", { name: "Close file" });
@@ -419,7 +431,7 @@ test("phone gestures dismiss the document menu over the page and keep its last r
 
 /** @param fixtures Playwright fixtures. @returns After checking the narrow tool cards. */
 async function narrowToolMenus({ page }: { page: Page }) {
-  await page.setViewportSize({ width: 320, height: 667 });
+  await page.setViewportSize({ width: 320, height: 640 });
   await openPdf(page, corpus("three-pages.pdf"));
   await palette(page, ">Fit page");
   const paper = await rendered(page);
@@ -434,21 +446,20 @@ async function narrowToolMenus({ page }: { page: Page }) {
   const card = toolbar.locator("[data-phone-menu]");
   await expect(toolbar.getByRole("dialog", { name: "Properties" })).toBeVisible();
   await expect(card.getByRole("slider", { name: "Line width" })).toBeVisible();
-  /** @returns Whether the open card has no horizontal overflow. */
-  function fits() {
-    return card.evaluate(
-      /** @param node The options card. @returns Whether the contents fit. */
-      (node) => node.scrollWidth <= node.clientWidth,
-    );
-  }
-  await expect.poll(fits).toBe(true);
+  await expectTouchControls(card);
   await page.keyboard.press("Escape");
 
   await toolbar.getByRole("button", { name: "More tools" }).tap();
   await toolbar.getByRole("menuitemradio", { name: "Shapes" }).tap();
   await toolbar.getByRole("button", { name: /^Shapes:/ }).tap();
   await expect(card.getByRole("slider", { name: "Line width" })).toBeVisible();
-  await expect.poll(fits).toBe(true);
+  await expectTouchControls(card);
+  await expect(card.getByRole("menuitemradio", { name: "Ellipse" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await toolbar.getByRole("button", { name: /^Draw/ }).tap();
+  await expect(card.getByRole("slider", { name: "Line width" })).toBeVisible();
+  await expectTouchControls(card);
 }
 
 test("phone gestures fit Select properties and Shapes options at 320 px", narrowToolMenus);
