@@ -148,6 +148,32 @@ export async function dblclickCenter(page: Page, target: Locator) {
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/**
+ * Checks the caret against the character boundary targeted by the pointer.
+ * @param editor The opened text editor.
+ * @param word The clicked word.
+ * @param expectedOffset The character offset at the click point in the fixture.
+ * @returns Completion of the caret assertion.
+ */
+export async function caretInsideWord(editor: Locator, word: string, expectedOffset: number) {
+  await expect
+    .poll(() =>
+      editor.evaluate(
+        /** @param root The editor. @param expectedWord The clicked word. @returns Its collapsed caret offset. */
+        (root, expectedWord) => {
+          const caret = window.getSelection();
+          const anchor = caret?.anchorNode;
+          if (!caret?.isCollapsed || !anchor || !root.contains(anchor) || anchor.textContent !== expectedWord) {
+            return null;
+          }
+          return caret.anchorOffset;
+        },
+        word,
+      ),
+    )
+    .toBe(expectedOffset);
+}
+
 /** @param page Browser tab. @param word Replacement word. @returns Edited and original line text. */
 export async function editWord(page: Page, word: string) {
   await palette(page, ">Edit text");

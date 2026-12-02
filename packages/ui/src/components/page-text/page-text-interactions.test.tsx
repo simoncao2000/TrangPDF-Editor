@@ -11,7 +11,7 @@ import type { PointerEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DrawingSurface } from "../annotations/DrawingSurface";
 import { commitPageDraft } from "./draft-commands";
-import { isEditClick, openTextHit, pageHit } from "./page-hit";
+import { activateLine, isEditClick, openTextHit, pageHit } from "./page-hit";
 import { useAnnotationUi } from "../../state/annotation-store";
 import { EditorContext, type EditorContextValue } from "../../editor/context";
 import { PageTextEditor } from "./PageTextEditor";
@@ -60,6 +60,18 @@ test("switching lines opens the clicked line after the current edit commits", as
   expect(edit).toHaveBeenCalledTimes(2);
 });
 
+test(
+  "an assistive click activates the line once and a pointer click does not activate it again",
+  /** @returns Nothing. */
+  () => {
+    const open = mock();
+    activateLine({ detail: 1 }, open);
+    expect(open).not.toHaveBeenCalled();
+    activateLine({ detail: 0 }, open);
+    expect(open).toHaveBeenCalledTimes(1);
+  },
+);
+
 test("a short line press allows editing and a drag moves the line", async () => {
   const { session, page } = await openPage();
   const from = { x: 100, y: 708 };
@@ -95,6 +107,14 @@ test("a short line press allows editing and a drag moves the line", async () => 
   expect(drag.onPointerUp(click)).toBe(true);
   await session.settled();
   expect((await session.textObjectAt(page, from))?.bounds).toEqual(object.bounds);
+  const penPress: PointerEvent<SVGElement> = { ...press, pointerType: "pen" };
+  const penTap = { ...penPress, clientX: penPress.clientX + 4 };
+  drag.onPointerDown(penPress, object);
+  drag.onPointerMove(penTap);
+  expect(drag.onPointerUp(penTap)).toBe(true);
+  await session.settled();
+  expect((await session.textObjectAt(page, from))?.bounds).toEqual(object.bounds);
+
   const modified = { ...press, altKey: true };
   drag.onPointerDown(modified, object);
   expect(drag.onPointerUp(modified)).toBe(false);

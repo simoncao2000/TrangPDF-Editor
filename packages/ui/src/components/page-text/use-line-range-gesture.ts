@@ -15,7 +15,7 @@ type Press = {
 
 type Lines = ReturnType<typeof readingOrder>;
 /** Movement threshold in CSS pixels. */
-const SLOP = 6;
+export const POINTER_GESTURE_SLOP = 6;
 /** Touch hold duration in milliseconds. */
 const HOLD_MS = 450;
 
@@ -125,7 +125,7 @@ export function useLineRangeGesture(
     if (!point || !current || current.kind === "touch") return;
     const rect = rectBetween(current.start, point);
     if (current.kind === "marquee") {
-      if (!marqueeStarted.current && Math.hypot(rect.width, rect.height) < SLOP) return;
+      if (!marqueeStarted.current && Math.hypot(rect.width, rect.height) < POINTER_GESTURE_SLOP) return;
       marqueeStarted.current = true;
       setMarquee(rect);
       showPreview(marqueeIds(lines, rect));
@@ -144,7 +144,7 @@ export function useLineRangeGesture(
     if (current?.pointer !== event.pointerId) return;
     const point = pointOf(current.svg, event);
     if (current.kind === "touch") {
-      if (Math.hypot(point.x - current.start.x, point.y - current.start.y) >= SLOP) clear();
+      if (Math.hypot(point.x - current.start.x, point.y - current.start.y) >= POINTER_GESTURE_SLOP) clear();
       return;
     }
     latestPoint.current = point;
@@ -162,7 +162,10 @@ export function useLineRangeGesture(
     if (current?.pointer !== event.pointerId) return false;
     const point = pointOf(current.svg, event);
     const rect = rectBetween(current.start, point);
-    if (current.kind === "marquee" && (marqueeStarted.current || Math.hypot(rect.width, rect.height) >= SLOP)) {
+    if (
+      current.kind === "marquee" &&
+      (marqueeStarted.current || Math.hypot(rect.width, rect.height) >= POINTER_GESTURE_SLOP)
+    ) {
       select(marqueeIds(lines, rect));
     }
     if (current.kind === "range") {
@@ -175,7 +178,7 @@ export function useLineRangeGesture(
       select(ids, ids.length === 1 ? 1 : 2);
     }
     clear();
-    return current.kind === "touch" && Math.hypot(rect.width, rect.height) < SLOP;
+    return current.kind === "touch" && Math.hypot(rect.width, rect.height) < POINTER_GESTURE_SLOP;
   }
 
   return { preview, marquee, startTouch, startMarquee, update, release, cancel, clear };

@@ -330,8 +330,9 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
                 return;
               }
               if (!drag.onPointerUp(event)) return;
-              const rect = svg.current?.getBoundingClientRect();
-              if (rect) void editAt({ x: point.x - rect.left, y: point.y - rect.top }, "click", point, object);
+              if (!svg.current) return;
+              const rect = svg.current.getBoundingClientRect();
+              void editAt({ x: point.x - rect.left, y: point.y - rect.top }, "click", point, object);
             },
             /** @param event The cancelled pointer. @returns Nothing. */
             onPointerCancel(event: PointerEvent<SVGRectElement>) {
@@ -406,6 +407,10 @@ export function PageTextLayer({ page, zoom, width, height, onEmptyDoubleTap }: P
               hidden={hidden.has(object.id)}
               selected={selected.has(object.id)}
               withinRange={!!range && selected.has(object.id)}
+              onActivate={
+                /** @returns Nothing. */
+                () => actions.current.openLine(object)
+              }
               {...lineHandlers.get(object.id)}
             />
           ))}

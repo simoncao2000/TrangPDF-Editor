@@ -1,4 +1,5 @@
 import { unionBounds } from "./line-range";
+import { POINTER_GESTURE_SLOP } from "./use-line-range-gesture";
 import type { PageFrame, PageTextObject, ScreenPoint } from "@pdf-editor/core";
 import type { PdfRect } from "@pdf-editor/shared";
 import { displayedSize, pdfRectToScreen, pdfToScreen, screenDeltaToPdf } from "@pdf-editor/core";
@@ -15,6 +16,11 @@ import {
 /** A press that moves less than this (CSS pixels) does not move the text. */
 const DRAG_THRESHOLD = 3;
 
+/** @param event The pointer event. @returns Whether any modifier is held. */
+function hasModifier(event: PointerEvent<SVGElement>): boolean {
+  return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+}
+
 interface Press {
   readonly pointerId: number;
   /** Every line that moves with the pressed one (just itself for a single line). */
@@ -22,6 +28,7 @@ interface Press {
   readonly startX: number;
   readonly startY: number;
   readonly canClick: boolean;
+  readonly threshold: number;
   readonly dragging: boolean;
   readonly box: SnapBox;
   readonly candidates: SnapCandidates;
@@ -133,7 +140,8 @@ export function useTextDrag(
         lines,
         startX: event.clientX,
         startY: event.clientY,
-        canClick: !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey,
+        canClick: !hasModifier(event),
+        threshold: event.pointerType === "pen" ? POINTER_GESTURE_SLOP : DRAG_THRESHOLD,
         dragging: false,
         box: lines.length === 1 ? screenBoxOf(object, frame) : screenBounds(unionBounds([object, ...lines]), frame),
         candidates: candidatesFor(lines),
@@ -143,7 +151,7 @@ export function useTextDrag(
       const state = press.current;
       if (!state || state.pointerId !== event.pointerId) return;
       const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-      if (!state.dragging && distance < DRAG_THRESHOLD) return;
+      if (!state.dragging && distance < state.threshold) return;
       const { offset, guides: lines } = offsetOf(state, event);
       press.current = { ...state, dragging: true };
       setMoving({ lines: state.lines, offset });
@@ -156,8 +164,7 @@ export function useTextDrag(
       press.current = null;
       if (!state.dragging) {
         const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-        const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
-        return state.canClick && !modified && distance < DRAG_THRESHOLD;
+        return state.canClick && !hasModifier(event) && distance < state.threshold;
       }
       const { offset } = offsetOf(state, event);
       setGuides(null);

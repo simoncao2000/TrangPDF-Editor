@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "playwright/test";
-import { corpus, openPdf, palette } from "./helpers";
+import { caretInsideWord, corpus, openPdf, palette } from "./helpers";
 
 const names = ["Courier", "Courier-Bold", "Courier-Oblique"];
 
@@ -12,7 +12,7 @@ async function geometry(locator: Locator) {
   });
 }
 
-test("marquee selects three text lines, centers the range, and undoes it in one step", async ({ page }) => {
+test("marquee selects three lines, centers the range, and undoes it in one step", async ({ page }) => {
   await page.goto("/app");
   await openPdf(page, corpus("fonts-standard14.pdf"));
   await palette(page, ">Edit text");
@@ -49,21 +49,13 @@ test("marquee selects three text lines, centers the range, and undoes it in one 
   await expect.poll(() => Promise.all(lines.map(geometry))).toEqual(before);
 
   const line = (await first.boundingBox())!;
-  await first.click({ position: { x: line.width / 3, y: line.height / 2 } });
+  await first.click({ position: { x: 2 + ((line.width - 4) * 2) / "Courier".length, y: line.height / 2 } });
   const after = await geometry(page.locator("[data-text-editor-outline]"));
   after.forEach((value, index) => expect(Math.abs(value - before[0]![index]!)).toBeLessThanOrEqual(0.5));
 
   const editor = page.getByRole("textbox", { name: "Page text" });
   await expect(editor).toBeFocused();
-  /** @returns Whether the caret sits inside the clicked word. */
-  const caretInsideWord = () =>
-    page.evaluate(
-      /** @returns Whether the selection is a caret within Courier. */ () => {
-        const caret = window.getSelection();
-        return caret?.isCollapsed && caret.anchorOffset > 0 && caret.anchorOffset < "Courier".length;
-      },
-    );
-  await expect.poll(caretInsideWord).toBe(true);
+  await caretInsideWord(editor, "Courier", 2);
   await editor.getByText("Courier", { exact: true }).dblclick();
   /** @returns The text selected by the browser. */
   const selectedWord = () =>
@@ -71,7 +63,7 @@ test("marquee selects three text lines, centers the range, and undoes it in one 
   await expect.poll(selectedWord).toBe("Courier");
 });
 
-test("Shift toggles text lines and dragging the range moves its members together", async ({ page }) => {
+test("Shift toggles lines and dragging the range moves its members together", async ({ page }) => {
   await page.goto("/app");
   await openPdf(page, corpus("fonts-standard14.pdf"));
   await palette(page, ">Edit text");
@@ -142,7 +134,7 @@ test("keyboard extends and toggles a text range and announces its size", async (
   await expect(editor).toHaveText("Courier");
 });
 
-test("editing a selected text line and undoing leaves no stale range highlight", async ({ page }) => {
+test("editing a selected line and undoing leaves no stale range highlight", async ({ page }) => {
   await page.goto("/app");
   await openPdf(page, corpus("fonts-standard14.pdf"));
   await palette(page, ">Edit text");
