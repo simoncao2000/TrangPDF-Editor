@@ -1,26 +1,8 @@
-import { isAbsolute, relative, resolve } from "node:path";
 import { chromium } from "playwright";
+import { openStory, serveStories, storyIds } from "../scripts/trang/story-server";
 
-const output = resolve("storybook-static");
-const index: { entries: Record<string, { type: string }> } = await Bun.file(resolve(output, "index.json")).json();
-const ids = Object.entries(index.entries)
-  .filter(([, entry]) => entry.type === "story")
-  .map(([id]) => id);
-
-const server = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  /** @param request A request from the isolated browser. @returns A built Storybook asset. */
-  async fetch(request) {
-    const path = resolve(output, "." + new URL(request.url).pathname);
-    const asset = Bun.file(path);
-    const local = relative(output, path);
-    if (local.startsWith("..") || isAbsolute(local) || !(await asset.exists())) {
-      return new Response(null, { status: 404 });
-    }
-    return new Response(asset);
-  },
-});
+const ids = await storyIds();
+const server = serveStories();
 
 try {
   const executablePath = process.env.STORYBOOK_CHROME;
@@ -35,18 +17,7 @@ try {
       for (let id = ids.shift(); id; id = ids.shift()) {
         errors = [];
         try {
-          await page.setViewportSize({ width: /phone|sheet/.test(id) ? 390 : 1440, height: 900 });
-          await page.goto(new URL(`iframe.html?id=${id}&viewMode=story`, server.url).href);
-          await page.waitForFunction(
-            () => {
-              const root = document.getElementById("storybook-root");
-              return (
-                !!root?.firstElementChild && !/^Opening sample PDF…|^Reading sample text…/.test(root.textContent ?? "")
-              );
-            },
-            undefined,
-            { timeout: 12_000 },
-          );
+          await openStory(page, server.url, id);
           const alert = await page
             .locator("#storybook-root [role=alert], .sb-show-errordisplay #error-message")
             .allTextContents();
