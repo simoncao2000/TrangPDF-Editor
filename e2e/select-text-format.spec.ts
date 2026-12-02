@@ -346,6 +346,8 @@ test(
     await expect(otherTab).toHaveAttribute("aria-selected", "true");
     await textTab.click();
     const { toolbar } = await openKeyboardFormat(page);
+    // Format moves focus on the next frame.
+    await expect(toolbar.getByRole("button", { name: /^Font:/ })).toBeFocused();
     await textTab.focus();
     await page.keyboard.press("ArrowRight");
     await expect(otherTab).toHaveAttribute("aria-selected", "true");
