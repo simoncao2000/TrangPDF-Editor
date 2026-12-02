@@ -1,25 +1,72 @@
 import { useActions } from "../../actions/use-actions";
 import { label as keyLabel } from "../../actions/keys";
 import { Plus, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ChangeEvent } from "react";
 import { activePhoneRecent, nextPhoneRecent, PHONE_FIXED, PHONE_MORE, phoneSlotId } from "../../editor/phone-slots";
 import { TOOL_INFO, type PaletteSlot } from "../../editor/tool-catalog";
-import { isDrawingTool, SHAPE_TOOLS, useAnnotationUi, type Tool } from "../../state/annotation-store";
+import { isDrawingTool, SWATCHES, useAnnotationUi, type MarkupTool, type Tool } from "../../state/annotation-store";
 import { useOpenPanel, useViewMode } from "../../routing/hooks";
 import { useSignatures } from "../../state/signature-store";
 import { SelectedProperties, ToolProperties } from "../inspector/PropertiesPanel";
-import { Sheet } from "../primitives/Sheet";
+import { ColorSwatches } from "../primitives/ColorSwatches";
 import { useSignatureDrag } from "../signatures/signature-pages";
 import { useHasTextDraft } from "../text-format/use-text-style";
 import { colorHex } from "../text-format/text-runs";
-import { groupKeyPlan, phoneChromeHeight, PHONE_SURFACE_INITIAL, phoneSurfaceReducer } from "./phone-surface";
-import { MarkupPopover } from "./MarkupPopover";
-import { PhoneToolMenu } from "./PhoneToolMenu";
-import { ToolOptionsPopover } from "./ToolOptionsPopover";
+import {
+  menuKeyAction,
+  menuRowAction,
+  phoneChromeHeight,
+  PHONE_SURFACE_INITIAL,
+  phoneSurfaceReducer,
+} from "./phone-surface";
+import { PhoneMenuScrim, PhoneToolMenu, type PhoneMenuRow } from "./PhoneToolMenu";
 
 /** @returns Whether the signature pad or a signature drag owns the interaction. */
 function signatureInUse() {
   return useSignatures.getState().drawing || useSignatureDrag.getState().dragging;
+}
+
+/** @param props The remembered markup tool. @returns Style controls for the next marks. */
+function MarkupOptions({ tool }: { readonly tool: MarkupTool }) {
+  const style = useAnnotationUi(
+    /** @param state Annotation UI state. @returns The tool style. */ (state) => state.styles[tool],
+  );
+  const setStyle = useAnnotationUi(
+    /** @param state Annotation UI state. @returns The style setter. */ (state) => state.setStyle,
+  );
+  const opacity = Math.round(style.opacity * 100);
+
+  /** @param color The chosen swatch. @returns Nothing. */
+  function changeColor(color: (typeof SWATCHES)[number]["color"]) {
+    setStyle(tool, { color });
+  }
+
+  /** @param event The opacity slider change. @returns Nothing. */
+  function changeOpacity(event: ChangeEvent<HTMLInputElement>) {
+    setStyle(tool, { opacity: event.currentTarget.valueAsNumber / 100 });
+  }
+
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <h3 className="font-hand text-lg">{TOOL_INFO[tool].label}</h3>
+        <span className="text-xs text-muted">Applies to the next marks</span>
+      </div>
+      <ColorSwatches phone label="Colour" swatches={SWATCHES} value={style.color} onChange={changeColor} />
+      <label className="grid grid-cols-[1fr_auto] items-center gap-x-2 text-xs">
+        Opacity <output className="tabular-nums">{opacity}%</output>
+        <input
+          type="range"
+          aria-label="Opacity"
+          min={0}
+          max={100}
+          value={opacity}
+          onChange={changeOpacity}
+          className="col-span-2 h-11 w-full accent-signal"
+        />
+      </label>
+    </div>
+  );
 }
 
 const KEY_STYLE = [
@@ -27,13 +74,19 @@ const KEY_STYLE = [
   "transition-transform duration-(--duration-press) ease-out motion-safe:active:scale-94",
 ].join(" ");
 const BAR_STYLE = [
-  "absolute bottom-[max(--spacing(3),env(safe-area-inset-bottom))] left-1/2 z-6 flex -translate-x-1/2 items-center gap-0.5",
+  "absolute bottom-[max(--spacing(3),env(safe-area-inset-bottom))] left-1/2 z-6",
+  "flex -translate-x-1/2 items-center gap-0.5",
   "rounded-[18px] bg-raised p-[5px] ring-1 ring-ink/9",
   "shadow-[0_10px_28px_-10px_rgb(var(--shadow-rgb)/38%),0_2px_6px_-2px_rgb(var(--shadow-rgb)/18%)]",
 ].join(" ");
 const RECENT_STYLE = [
   "transition-[opacity,transform] duration-(--duration-enter) ease-out starting:opacity-0",
   "motion-safe:starting:transform-[scale(.9)] motion-reduce:transition-opacity",
+].join(" ");
+const ACTIVE_KEY = "bg-action text-on-action";
+const MORE_ICON_STYLE = [
+  "size-[22px] transition-transform duration-(--duration-enter) ease-out",
+  "motion-reduce:transition-none",
 ].join(" ");
 const GROUP_TICK = [
   "after:absolute after:right-[7px] after:bottom-2 after:border-[3px] after:border-transparent",
@@ -79,14 +132,28 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
   const selected = useAnnotationUi((state) => state.selected);
   const lastMarkup = useAnnotationUi((state) => state.lastMarkup);
   const lastShape = useAnnotationUi((state) => state.lastShape);
+  const markupStyle = useAnnotationUi((state) => state.styles[state.lastMarkup]);
   const [phoneSurface, dispatchSurface] = useReducer(phoneSurfaceReducer, PHONE_SURFACE_INITIAL);
   const { panel, openPanel, closePanel } = useOpenPanel();
   const hasDraft = useHasTextDraft();
-  const open = hasDraft ? null : panel === "tools" ? "more" : panel ? null : phoneSurface.menuId;
-  const isOptionsOpen = open?.startsWith("options-");
-  const selectionSheetOpen = open === "options-select" && selected !== null;
   const recentSlot = activePhoneRecent(tool, recent);
-  const markupStyle = useAnnotationUi((state) => state.styles[state.lastMarkup]);
+  const localMenu = phoneSurface.menuId;
+  const lostOwner =
+    localMenu !== null && !PHONE_FIXED.some(ownsLocalMenu) && !(recentSlot && ownsLocalMenu(recentSlot));
+  const open = hasDraft ? null : panel === "tools" ? "more" : panel || lostOwner ? null : localMenu;
+  if (lostOwner) dispatchSurface({ type: "close-menu" });
+
+  const [previousPanel, setPreviousPanel] = useState(panel);
+  if (panel !== previousPanel) {
+    setPreviousPanel(panel);
+    if (panel && localMenu) dispatchSurface({ type: "close-menu" });
+  }
+
+  /** @param slot A visible dock key. @returns Whether it still owns the local menu. */
+  function ownsLocalMenu(slot: PaletteSlot) {
+    if (phoneSlotId(slot) !== localMenu) return false;
+    return localMenu !== "select" || (selected !== null && tool === "select");
+  }
   const [previousDraft, setPreviousDraft] = useState(hasDraft);
   if (hasDraft !== previousDraft) {
     setPreviousDraft(hasDraft);
@@ -105,36 +172,11 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
       dispatchSurface({ type: "close-menu" });
       if (panel === "tools") closePanel();
       if (restoreFocus) {
-        document.getElementById(`${toolbarId}-${open?.replace(/^options-/, "")}`)?.focus({ preventScroll: true });
+        document.getElementById(`${toolbarId}-${open}`)?.focus({ preventScroll: true });
       }
     },
     [closePanel, open, panel, toolbarId],
   );
-
-  /**
-   * Captures Escape before the editor's global tool shortcuts handle it.
-   * @returns The listener cleanup while a menu is open.
-   */
-  function bindEscape() {
-    if (!open || open === "Markup" || (isOptionsOpen && !selectionSheetOpen)) return;
-
-    /**
-     * Dismisses the menu on Escape.
-     * @param event The window keyboard event.
-     * @returns Nothing.
-     */
-    function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      closeMenu();
-    }
-
-    window.addEventListener("keydown", dismissOnEscape, true);
-    return () => window.removeEventListener("keydown", dismissOnEscape, true);
-  }
-
-  useEffect(bindEscape, [open, isOptionsOpen, selectionSheetOpen, closeMenu]);
 
   const barRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<number | null>(null);
@@ -195,22 +237,29 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
   }, []);
 
   /**
-   * Opens or toggles the menu attached to a tool key.
-   * @param id The menu's identity.
+   * Applies selection and menu changes for a dock key or row.
+   * @param id The owning key.
+   * @param action The tool and requested menu state.
    * @returns Nothing.
    */
-  function toggleMenu(id: string) {
-    if (open === id) {
-      closeMenu();
+  function applyMenuAction(id: string, action: ReturnType<typeof menuKeyAction>) {
+    if (action.tool && action.tool !== tool) onPick(action.tool);
+    if (!action.open) {
+      if (open) closeMenu();
       return;
     }
+
     if (id === "more") {
-      dispatchSurface({ type: "open-menu", id });
+      dispatchSurface({ type: "close-menu" });
       openPanel("tools");
-    } else {
-      dispatchSurface({ type: "open-menu", id });
-      if (panel === "tools") closePanel();
+      return;
     }
+    /** @returns Nothing. */
+    function openLocalMenu() {
+      dispatchSurface({ type: "open-menu", id });
+    }
+    if (panel) closePanel(openLocalMenu);
+    else openLocalMenu();
   }
 
   /**
@@ -223,18 +272,26 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
     return slot.name === "Markup" ? lastMarkup : lastShape;
   }
 
-  /**
-   * Picks the corresponding catalog slot from the More column.
-   * @param index The menu row index.
-   * @returns Nothing.
-   */
-  function pickMore(index: number) {
-    const slot = PHONE_MORE[index];
+  /** @param slot The slot represented by a More row. @returns The row's presentation. */
+  function moreRow(slot: PaletteSlot): PhoneMenuRow {
+    const info = TOOL_INFO[representedTool(slot)];
+    return {
+      id: phoneSlotId(slot),
+      icon: info.icon,
+      label: slot.kind === "group" ? slot.name : info.label,
+      checked: tool === info.tool,
+    };
+  }
+
+  /** @param id The selected More row. @returns Nothing. */
+  function pickMore(id: string) {
+    const slot = PHONE_MORE.find(
+      /** @param entry A More slot. @returns Whether it matches the selected row. */ (entry) =>
+        phoneSlotId(entry) === id,
+    );
     if (!slot) return;
     onRecent(nextPhoneRecent(recent, slot));
-    dispatchSurface({ type: "pick-tool" });
-    onPick(representedTool(slot));
-    if (panel === "tools") closePanel();
+    applyMenuAction("more", menuRowAction(representedTool(slot)));
   }
 
   /**
@@ -250,45 +307,55 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
     const group = slot.kind === "group" ? slot : null;
     const pressed = group ? group.tools.includes(tool) : represented === tool;
     const markup = group?.name === "Markup";
-    const selectedOptions = represented === "select" && selected;
-    const toolOptions = !markup && represented !== "textBox" && isDrawingTool(represented);
-    const optionsId = `options-${id}`;
-    const showOptions = pressed && open === optionsId;
+    const selectedOptions = represented === "select" && pressed && selected;
+    const hasToolOptions = represented !== "textBox" && isDrawingTool(represented);
+    const ownsMenu = Boolean(group || hasToolOptions || selectedOptions);
+    const menuOpen = open === id && ownsMenu;
+    const tone = pressed ? ACTIVE_KEY : "";
+    const indicator = group ? GROUP_TICK : "";
     const name = group ? `${group.name}: ${label}` : label;
+    const anchorId = `${toolbarId}-${id}`;
+    const rows = group?.tools.map(groupRow) ?? [];
+
+    /** @param member The tool represented by the row. @returns The row's presentation. */
+    function groupRow(member: Tool): PhoneMenuRow {
+      const info = TOOL_INFO[member];
+      return { id: member, icon: info.icon, label: info.label, checked: member === tool };
+    }
+
+    /** @returns Nothing. */
+    function pressKey() {
+      if (ownsMenu) {
+        applyMenuAction(id, menuKeyAction(menuOpen, represented));
+      } else {
+        onPick(represented);
+        if (open) closeMenu(false);
+      }
+    }
+
+    /** @param rowId The selected group row. @returns Nothing. */
+    function pickGroupRow(rowId: string) {
+      const member = group?.tools.find(
+        /** @param entry A group tool. @returns Whether it matches the selected row. */ (entry) => entry === rowId,
+      );
+      if (member) applyMenuAction(id, menuRowAction(member));
+    }
+
     return (
       <div key={id} className={isRecent ? `relative ${RECENT_STYLE}` : "relative"}>
         <button
           type="button"
-          id={`${toolbarId}-${id}`}
+          id={anchorId}
           aria-label={`${name}${isRecent ? " (last used)" : keys ? ` (${keyLabel(keys)})` : ""}`}
+          data-phone-tool-key
+          data-phone-menu-trigger={ownsMenu || undefined}
           aria-pressed={pressed}
-          aria-haspopup={
-            group && !markup && open === id
-              ? "menu"
-              : markup || selectedOptions || (pressed && toolOptions)
-                ? "dialog"
-                : group
-                  ? "menu"
-                  : undefined
-          }
+          aria-haspopup={group ? "menu" : ownsMenu ? "dialog" : undefined}
           aria-description={selectedOptions ? "Open annotation properties" : undefined}
-          aria-expanded={group || toolOptions || selectedOptions ? open === id || showOptions : undefined}
+          aria-expanded={ownsMenu ? menuOpen : undefined}
           disabled={!editable}
-          onClick={() => {
-            if (pressed && (toolOptions || selectedOptions)) {
-              toggleMenu(optionsId);
-            } else if (group) {
-              const plan = groupKeyPlan(pressed, open === id, !markup);
-              if (plan.pick) onPick(represented);
-              if (plan.openMenu) toggleMenu(id);
-              else if (open) closeMenu();
-            } else {
-              dispatchSurface({ type: "pick-tool" });
-              onPick(represented);
-              if (open) closeMenu();
-            }
-          }}
-          className={`${KEY_STYLE} rounded-[13px] ${pressed ? "bg-action text-on-action" : ""} ${group ? GROUP_TICK : ""}`}
+          onClick={pressKey}
+          className={`${KEY_STYLE} rounded-[13px] ${tone} ${indicator}`}
         >
           <Icon className="size-[22px]" aria-hidden="true" />
           {selectedOptions && (
@@ -305,57 +372,27 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
             />
           )}
         </button>
-        {markup && open === id && (
-          <MarkupPopover anchorId={`${toolbarId}-${id}`} tool={lastMarkup} onPick={onPick} onDismiss={closeMenu} />
-        )}
-        {showOptions && selectedOptions && (
-          <Sheet title="Properties" closeLabel="Close properties" onDismiss={closeMenu}>
-            <SelectedProperties key={selectedOptions.id} selected={selectedOptions} hideHeading={false} phone />
-          </Sheet>
-        )}
-        {showOptions && toolOptions && (
-          <ToolOptionsPopover
-            anchorId={`${toolbarId}-${id}`}
-            label={represented === "sign" || represented === "image" ? `${label} options` : `${label} style`}
-            onDismiss={closeMenu}
-            suspendDismiss={represented === "sign" ? signatureInUse : undefined}
-          >
-            {group && (
-              <select
-                aria-label="Shape tool"
-                className="min-h-11 rounded-xs bg-surface px-2 font-semibold"
-                value={represented}
-                onChange={(event) => {
-                  const next = SHAPE_TOOLS.find((shape) => shape === event.currentTarget.value);
-                  if (!next) return;
-                  onPick(next);
-                  closeMenu();
-                }}
-              >
-                {SHAPE_TOOLS.map((shape) => (
-                  <option key={shape} value={shape}>
-                    {TOOL_INFO[shape].label}
-                  </option>
-                ))}
-              </select>
-            )}
-            <ToolProperties tool={represented} hideHeading phone />
-          </ToolOptionsPopover>
-        )}
-        {group && !markup && open === id && (
+        {menuOpen && (
           <PhoneToolMenu
-            label={group.name}
-            open={open === id}
-            alignStart
-            rows={group.tools.map((member) => TOOL_INFO[member])}
-            checked={tool}
-            onPick={(index) => {
-              const member = group.tools[index];
-              if (!member) return;
-              dispatchSurface({ type: "pick-tool" });
-              onPick(member);
-              if (panel === "tools") closePanel();
-            }}
+            anchorId={anchorId}
+            label={group?.name ?? (selectedOptions ? "Properties" : `${label} options`)}
+            alignEnd={isRecent}
+            rows={rows}
+            onDismiss={closeMenu}
+            onPick={pickGroupRow}
+            suspendDismiss={represented === "sign" ? signatureInUse : undefined}
+            options={
+              selectedOptions ? (
+                <SelectedProperties key={selectedOptions.id} selected={selectedOptions} hideHeading={false} phone />
+              ) : markup ? (
+                <MarkupOptions tool={lastMarkup} />
+              ) : hasToolOptions ? (
+                <>
+                  <h3 className="mb-2 font-hand text-lg">{label}</h3>
+                  <ToolProperties tool={represented} hideHeading phone />
+                </>
+              ) : undefined
+            }
           />
         )}
       </div>
@@ -365,11 +402,15 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
   const fade = "motion-safe:transition-opacity duration-(--duration-exit)";
   const visibility = phoneSurface.seeThrough ? "pointer-events-none opacity-20" : "";
   const moreOpen = open === "more";
+  const moreId = `${toolbarId}-more`;
+  /** @returns Nothing. */
+  function pressMore() {
+    applyMenuAction("more", menuKeyAction(moreOpen));
+  }
+
   return (
     <>
-      {open && open !== "Markup" && !isOptionsOpen && (
-        <div aria-hidden="true" onClick={() => closeMenu()} className="absolute inset-0 z-5 bg-canvas/55" />
-      )}
+      {open && <PhoneMenuScrim />}
       <div
         ref={barRef}
         role="toolbar"
@@ -377,36 +418,37 @@ function PhoneToolBar({ editable, recent, onPick, onRecent }: PhoneToolBarProps)
         inert={hasDraft}
         className={`${BAR_STYLE} ${fade} ${visibility} ${hasDraft ? "pointer-events-none invisible opacity-0" : ""}`}
       >
-        {PHONE_FIXED.map((slot) => renderSlot(slot))}
+        {PHONE_FIXED.map(
+          /** @param slot A fixed toolbar slot. @returns Its key and menu. */ (slot) => renderSlot(slot),
+        )}
         <span aria-hidden="true" className="mx-[3px] h-[26px] w-px shrink-0 bg-divider" />
         {recentSlot && renderSlot(recentSlot, true)}
-        <button
-          type="button"
-          id={`${toolbarId}-more`}
-          aria-label={moreOpen ? "Close tools" : "More tools"}
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          disabled={!editable}
-          onClick={() => toggleMenu("more")}
-          className={`${KEY_STYLE} ms-0.5 rounded-full ${moreOpen ? "bg-action text-on-action" : "bg-pressed"}`}
-        >
-          <Plus
-            aria-hidden="true"
-            className={`size-[22px] transition-transform duration-(--duration-enter) ease-out motion-reduce:transition-none ${moreOpen ? "rotate-135" : ""}`}
-          />
-        </button>
-        {moreOpen && (
-          <PhoneToolMenu
-            label="More tools"
-            open={moreOpen}
-            rows={PHONE_MORE.map((slot) => {
-              const info = TOOL_INFO[representedTool(slot)];
-              return slot.kind === "group" ? { ...info, label: slot.name } : info;
-            })}
-            checked={tool}
-            onPick={pickMore}
-          />
-        )}
+        <div className="relative ms-0.5">
+          <button
+            type="button"
+            id={moreId}
+            data-phone-tool-key
+            data-phone-menu-trigger
+            aria-label={moreOpen ? "Close tools" : "More tools"}
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            disabled={!editable}
+            onClick={pressMore}
+            className={`${KEY_STYLE} rounded-full ${moreOpen ? ACTIVE_KEY : "bg-pressed"}`}
+          >
+            <Plus aria-hidden="true" className={`${MORE_ICON_STYLE} ${moreOpen ? "rotate-135" : ""}`} />
+          </button>
+          {moreOpen && (
+            <PhoneToolMenu
+              anchorId={moreId}
+              label="More tools"
+              alignEnd
+              rows={PHONE_MORE.map(moreRow)}
+              onDismiss={closeMenu}
+              onPick={pickMore}
+            />
+          )}
+        </div>
       </div>
     </>
   );

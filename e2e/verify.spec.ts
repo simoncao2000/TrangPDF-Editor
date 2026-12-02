@@ -236,7 +236,7 @@ test("1000 pages, scroll and zoom", async ({ page }, info) => {
   expect.soft(Math.max(timing.maxFrameMs, timing.maxTaskMs)).toBeLessThanOrEqual(500);
 });
 
-test("phone gestures, markup popover, page menu and tap-to-sign", async ({ page }, info) => {
+test("phone gestures, markup menu, page menu and tap-to-sign", async ({ page }, info) => {
   await openPdf(page, corpus("three-pages.pdf"));
   const paper = await rendered(page);
   const toolbar = page.getByRole("toolbar", { name: "Tools" });
@@ -254,9 +254,9 @@ test("phone gestures, markup popover, page menu and tap-to-sign", async ({ page 
   const markupKey = toolbar.getByRole("button", { name: /^Markup/ });
   await markupKey.tap();
   await expect(markupKey).toHaveAttribute("aria-pressed", "true");
-  await markupKey.tap();
-  const popover = page.getByRole("dialog", { name: /style$/ });
-  await expect(popover.getByRole("slider", { name: "Opacity" })).toBeVisible();
+  const popover = page.getByRole("menu", { name: "Markup" });
+  await expect(popover).toBeVisible();
+  await expect(toolbar.getByRole("slider", { name: "Opacity" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await palette(page, ">Organize pages");
@@ -278,6 +278,181 @@ test("phone gestures, markup popover, page menu and tap-to-sign", async ({ page 
   await palette(page, ">Select");
   await expect(page.locator('[data-annotation][aria-label="Image"]')).toHaveCount(1);
 });
+
+/** @param fixtures Playwright fixtures. @returns After checking the first-use menu and dismissal. */
+async function firstTapMenu({ page }: { page: Page }) {
+  await openPdf(page, corpus("three-pages.pdf"));
+  await rendered(page);
+  const toolbar = page.getByRole("toolbar", { name: "Tools" });
+  const markup = toolbar.getByRole("button", { name: /^Markup/ });
+  await expect(markup).toHaveAttribute("aria-pressed", "false");
+  await markup.tap();
+
+  const menu = toolbar.getByRole("menu", { name: "Markup" });
+  const opacity = toolbar.getByRole("slider", { name: "Opacity" });
+  const highlight = menu.getByRole("menuitemradio", { name: "Highlight" });
+  await expect(markup).toHaveAttribute("aria-pressed", "true");
+  await expect(highlight).toHaveAttribute("aria-checked", "true");
+  await expect(opacity).toBeVisible();
+  /** @returns The top of the options slider in viewport pixels. */
+  async function optionsTop() {
+    return (await bounds(opacity)).y;
+  }
+  await expect.poll(optionsTop).toBeLessThan((await bounds(menu)).y);
+  await expect(highlight).toHaveCSS("min-height", "44px");
+  const underline = menu.getByRole("menuitemradio", { name: "Underline" });
+  await expect(highlight).toHaveCSS("animation-duration", "0.42s");
+  await expect(underline).toHaveCSS("animation-delay", "0.07s");
+  const markupCard = toolbar.locator("[data-phone-menu]");
+  await expect(markupCard).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(highlight).toBeFocused();
+  await markupCard.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio").last()).toBeFocused();
+  await expect(menu.locator('[tabindex="0"]')).toHaveCount(1);
+
+  await markup.tap();
+  await expect(menu).toBeHidden();
+  await markup.tap();
+  await underline.hover();
+  await page.mouse.down();
+  await expect(underline).toHaveCSS("transition-delay", "0s");
+  await page.mouse.up();
+  await expect(menu).toBeHidden();
+  await expect(markup).toHaveAccessibleName(/^Markup: Underline/);
+
+  await toolbar.getByRole("button", { name: "More tools" }).tap();
+  const more = toolbar.getByRole("menu", { name: "More tools" });
+  await expect(more).toBeVisible();
+  await page.locator("[data-phone-menu-scrim]").tap({ position: { x: 12, y: 32 } });
+  await expect(more).toBeHidden();
+
+  const documentKey = page.getByRole("button", { name: "Document menu" });
+  const documentMenu = page.getByRole("menu", { name: "Document menu" });
+  await documentKey.tap();
+  await expect(documentMenu).toBeVisible();
+  await toolbar.getByRole("button", { name: "More tools" }).tap();
+  await expect(more).toBeVisible();
+  await expect(documentMenu).toBeHidden();
+  await markup.tap();
+  await expect(menu).toBeVisible();
+  await expect(more).toBeHidden();
+  await documentKey.tap();
+  await expect(documentMenu).toBeVisible();
+  await expect(menu).toBeHidden();
+  await documentKey.tap();
+  await expect(documentMenu).toBeHidden();
+  await documentKey.tap();
+  await page.keyboard.press("Escape");
+  await expect(documentMenu).toBeHidden();
+  await expect(documentKey).toBeFocused();
+
+  await markup.tap();
+  await documentKey.focus();
+  await expect(menu).toBeHidden();
+  await expect(documentKey).toBeFocused();
+}
+
+test("phone gestures on a fresh load open Markup and its options in one tap", firstTapMenu);
+
+/** @param fixtures Playwright fixtures. @returns After verifying document dismissal and menu reachability. */
+async function documentMenuDismissal({ page }: { page: Page }) {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openPdf(page, corpus("three-pages.pdf"));
+  await palette(page, ">Fit page");
+  await palette(page, ">Draw");
+  const paper = await rendered(page);
+  const box = await bounds(paper);
+  const documentKey = page.getByRole("button", { name: "Document menu" });
+  const menu = page.getByRole("menu", { name: "Document menu" });
+  const card = page.locator("[data-phone-menu]");
+  const annotations = page.locator("[data-annotation]");
+  const before = await annotations.count();
+  const pageSurface = page.getByRole("group", { name: "Page 1", exact: true });
+  await pageSurface.evaluate(
+    /** @param node The page that must not receive the dismissing tap. @returns Nothing. */ (node) => {
+      node.addEventListener(
+        "pointerdown",
+        /** @returns Nothing. */ () => node.setAttribute("data-received-pointer", ""),
+        { capture: true, once: true },
+      );
+    },
+  );
+  await documentKey.tap();
+  await expect(menu).toBeVisible();
+  await page.touchscreen.tap(box.x + box.width * 0.25, box.y + box.height * 0.65);
+  await expect(menu).toBeHidden();
+  await expect(pageSurface).not.toHaveAttribute("data-received-pointer", "");
+  await expect(documentKey).toBeFocused();
+  await palette(page, ">Select");
+  await expect(annotations).toHaveCount(before);
+
+  await documentKey.tap();
+  await menu.getByRole("menuitem", { name: "Settings" }).tap();
+  await expect(menu.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
+  const last = menu.getByRole("menuitem", { name: "Close file" });
+  await expect(last).toHaveCSS("animation-delay", "0.35s");
+  await card.evaluate(
+    /** @param node The document menu card. @returns Nothing. */ (node) => {
+      node.scrollTop = node.scrollHeight;
+    },
+  );
+  await expect(last).toBeInViewport();
+  const bottom = (await bounds(last)).y + (await bounds(last)).height;
+  const cardBox = await bounds(card);
+  expect(bottom).toBeLessThanOrEqual(cardBox.y + cardBox.height);
+  await page.keyboard.press("Escape");
+  await expect(documentKey).toBeFocused();
+
+  await documentKey.tap();
+  await menu.getByRole("menuitemradio", { name: "Pages" }).tap();
+  await expect(menu).toBeHidden();
+  await expect(documentKey).toBeFocused();
+
+  await documentKey.tap();
+  await page.getByRole("button", { name: /Switch file/ }).tap();
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeVisible();
+}
+
+test("phone gestures dismiss the document menu over the page and keep its last row reachable", documentMenuDismissal);
+
+/** @param fixtures Playwright fixtures. @returns After checking the narrow tool cards. */
+async function narrowToolMenus({ page }: { page: Page }) {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await openPdf(page, corpus("three-pages.pdf"));
+  await palette(page, ">Fit page");
+  const paper = await rendered(page);
+  const { x, y, width, height } = await bounds(paper);
+  const line = { x: x + width * 0.2, y: y + height * 0.4, width: width * 0.4, height: 12 };
+  await stroke(page, "Draw", line);
+  await palette(page, ">Select");
+  await page.getByRole("button", { name: "Drawing", exact: true }).tap();
+
+  const toolbar = page.getByRole("toolbar", { name: "Tools" });
+  await toolbar.getByRole("button", { name: /^Select/ }).tap();
+  const card = toolbar.locator("[data-phone-menu]");
+  await expect(toolbar.getByRole("dialog", { name: "Properties" })).toBeVisible();
+  await expect(card.getByRole("slider", { name: "Line width" })).toBeVisible();
+  /** @returns Whether the open card has no horizontal overflow. */
+  function fits() {
+    return card.evaluate(
+      /** @param node The options card. @returns Whether the contents fit. */
+      (node) => node.scrollWidth <= node.clientWidth,
+    );
+  }
+  await expect.poll(fits).toBe(true);
+  await page.keyboard.press("Escape");
+
+  await toolbar.getByRole("button", { name: "More tools" }).tap();
+  await toolbar.getByRole("menuitemradio", { name: "Shapes" }).tap();
+  await toolbar.getByRole("button", { name: /^Shapes:/ }).tap();
+  await expect(card.getByRole("slider", { name: "Line width" })).toBeVisible();
+  await expect.poll(fits).toBe(true);
+}
+
+test("phone gestures fit Select properties and Shapes options at 320 px", narrowToolMenus);
 
 interface PageState {
   size: number[];

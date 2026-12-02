@@ -61,6 +61,8 @@
   --duration-hover: var(--primitive-duration-hover);
   --duration-press: var(--primitive-duration-press);
   --duration-pop: var(--primitive-duration-pop);
+  --phone-menu-rise: 420ms;
+  --phone-menu-stagger: 70ms;
   --duration-enter: var(--primitive-duration-enter);
   --duration-exit: var(--primitive-duration-exit);
   --duration-sheet: var(--primitive-duration-sheet);
@@ -87,5 +89,17 @@
     --enter-shift: 0px;
     --duration-sheet: 150ms;
     --duration-toast: 150ms;
+  }
+}
+
+@theme inline {
+  --animate-phone-menu-row: phone-menu-row var(--phone-menu-rise) var(--curve-out)
+    calc(var(--phone-menu-index) * var(--phone-menu-stagger)) backwards;
+
+  @keyframes phone-menu-row {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.94);
+    }
   }
 }
