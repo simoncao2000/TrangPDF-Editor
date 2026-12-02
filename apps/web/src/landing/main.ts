@@ -1,7 +1,6 @@
 import { startFaq } from "./faq";
 import { startDrop } from "./drop";
 import { startMotion } from "./motion";
-import { startSmoothScroll } from "./smooth-scroll";
 import { startThemeToggle } from "./theme";
 import { warmEditorOnIdle } from "./warm-editor";
 
@@ -14,7 +13,6 @@ function updatePictures() {
 updatePictures();
 new MutationObserver(updatePictures).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 startMotion();
-startSmoothScroll();
 startDrop();
 startFaq();
 startThemeToggle();

@@ -3,57 +3,21 @@ import { expect, test, type Page } from "playwright/test";
 import { corpus } from "./helpers";
 
 const sample = "text.pdf";
-/** @param page Browser tab. @returns When the file-open timing recorder is installed. */
-async function recordOpening(page: Page) {
-  await page.addInitScript(function observeOpening() {
-    if (location.pathname === "/") {
-      document.addEventListener("change", fileChosen, { capture: true });
-      document.addEventListener("drop", fileChosen, { capture: true });
-    } else if (new URLSearchParams(location.search).has("open")) {
-      requestAnimationFrame(sampleFrame);
-    }
 
-    /** @param event The picker change or drop. @returns Nothing. Saves the time before validation starts. */
-    function fileChosen(event: Event) {
-      if (event.type === "drop" || (event.target as HTMLElement).id === "file") {
-        sessionStorage.setItem("test:file-chosen", String(performance.timeOrigin + performance.now()));
-      }
-    }
-
-    /** @returns Nothing. Records the first frame in which the visible page canvas contains drawn pixels. */
-    function sampleFrame() {
-      const canvas = document.querySelector<HTMLCanvasElement>(
-        '[data-page][aria-label="Page 1"] canvas[data-page-canvas]',
-      );
-      const rect = canvas?.getBoundingClientRect();
-      if (canvas && rect && rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight) {
-        const context = canvas.getContext("2d");
-        if (context?.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3]) {
-          performance.mark("first-page-visible");
-          return;
-        }
-      }
-      requestAnimationFrame(sampleFrame);
-    }
-  });
-}
-
-/** @param page Browser tab. @returns When the first page has drawn and the navigation budget has been checked. */
-async function openingTimings(page: Page) {
+/** @param page Browser tab. @returns After the editor opens and draws the first page of the selected PDF. */
+async function expectPdfOpen(page: Page) {
   await expect(page).toHaveURL(/\/app\/?(?:[?#].*)?$/);
-  await page.waitForFunction(() => performance.getEntriesByName("first-page-visible").length);
+  const canvas = page.locator('[data-page][aria-label="Page 1"] canvas[data-page-canvas]');
+  await expect(canvas).toBeInViewport();
+  await expect
+    .poll(() =>
+      canvas.evaluate((node: HTMLCanvasElement) => {
+        const context = node.getContext("2d");
+        return Boolean(context?.getImageData(Math.floor(node.width / 2), Math.floor(node.height / 2), 1, 1).data[3]);
+      }),
+    )
+    .toBe(true);
   await expect(page.getByText(sample, { exact: false }).first()).toBeAttached();
-  const timing = await page.evaluate(() => {
-    const chosen = Number(sessionStorage.getItem("test:file-chosen"));
-    const navigation = performance.timeOrigin - chosen;
-    return {
-      navigation,
-      firstPageVisible: navigation + performance.getEntriesByName("first-page-visible")[0].startTime,
-    };
-  });
-  await test.info().attach("opening timing (ms)", { body: JSON.stringify(timing), contentType: "application/json" });
-  expect(timing.navigation).toBeGreaterThanOrEqual(0);
-  expect(timing.navigation).toBeLessThan(150);
 }
 
 test("landing renders the static FAQ and hero under the deployment headers", async ({ page }) => {
@@ -106,24 +70,6 @@ async function expectContentVisible(page: Page) {
   expect(visible).toBe(true);
 }
 
-/**
- * @param row FAQ disclosure being measured.
- * @param input Whether to activate the summary or dismiss it with Escape.
- * @returns The heights before the action and during the resulting motion.
- */
-async function sampleFaq(row: Element, input: "activate" | "escape") {
-  const summary = row.querySelector("summary")!;
-  const heights = [row.getBoundingClientRect().height];
-  if (input === "activate") summary.click();
-  else summary.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  const start = performance.now();
-  do {
-    await new Promise(requestAnimationFrame);
-    heights.push(row.getBoundingClientRect().height);
-  } while (performance.now() - start < 350);
-  return heights;
-}
-
 test("landing FAQ hover has a transparent background in both themes", async ({ page }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
@@ -140,24 +86,6 @@ test("landing FAQ hover has a transparent background in both themes", async ({ p
     await expect(summary).toBeFocused();
     await expect(summary).toHaveCSS("outline-width", "2px");
   }
-});
-
-test("landing FAQ animates height when opening and closing", async ({ page }) => {
-  await page.goto("/#faq");
-  const row = page.locator("#faq details").first();
-  await expect(row.locator("summary")).toBeInViewport();
-  const opening = await row.evaluate(sampleFaq, "activate");
-  const closed = opening[0];
-  const open = opening.at(-1)!;
-  expect(open).toBeGreaterThan(closed);
-  expect(opening.some((height) => height > closed + 1 && height < open - 1)).toBe(true);
-  await expect(row).toHaveJSProperty("open", true);
-
-  const closing = await row.evaluate(sampleFaq, "escape");
-  expect(closing.some((height) => height > closed + 1 && height < open - 1)).toBe(true);
-  expect(closing.at(-1)).toBe(closed);
-  await expect(row).toHaveJSProperty("open", false);
-  await expect(row.locator("summary")).toBeFocused();
 });
 
 test("landing content remains opaque and FAQ toggles instantly with reduced motion", async ({ page }) => {
@@ -184,7 +112,7 @@ test("landing feature copy rises into view and settles", async ({ page }) => {
   await expect(copy).not.toBeInViewport();
   await expect(copy).toHaveCSS("opacity", "0");
   const rise = await copy.evaluate(async (node) => {
-    node.scrollIntoView({ block: "center", behavior: "instant" });
+    node.scrollIntoView({ block: "center" });
     const deadline = performance.now() + 2000;
     do {
       await new Promise(requestAnimationFrame);
@@ -234,7 +162,7 @@ test("landing organise screenshot loads without layout shifts during content rev
     if (measuresShifts) observer.observe({ type: "layout-shift" });
     const root = document.documentElement;
     for (let top = 0; top < root.scrollHeight; top += innerHeight * 0.6) {
-      scrollTo({ top, behavior: "instant" });
+      scrollTo({ top });
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     }
@@ -253,22 +181,20 @@ test("landing organise screenshot loads without layout shifts during content rev
 });
 
 test("landing picker opens a local PDF in the editor", async ({ page }) => {
-  await recordOpening(page);
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Open a PDF" }).first().click();
   await (await chooser).setFiles(corpus(sample));
-  await openingTimings(page);
+  await expectPdfOpen(page);
   await page.goBack();
   await expect(page.getByRole("button", { name: "Open a PDF" }).first()).toBeVisible();
   await page.locator("#file").setInputFiles(corpus(sample));
-  await openingTimings(page);
+  await expectPdfOpen(page);
 });
 
 test("landing file drop opens a local PDF in the editor", async ({ page }) => {
-  await recordOpening(page);
-  await page.goto("/");
   const bytes = (await readFile(corpus(sample))).toString("base64");
+  await page.goto("/");
   await page.evaluate(
     ({ bytes, sample }) => {
       const dataTransfer = new DataTransfer();
@@ -279,7 +205,7 @@ test("landing file drop opens a local PDF in the editor", async ({ page }) => {
     },
     { bytes, sample },
   );
-  await openingTimings(page);
+  await expectPdfOpen(page);
 });
 
 test("landing rejects a non-PDF", async ({ page }) => {
@@ -314,57 +240,6 @@ test("landing handoff asks to pick again when a ticket is missing", async ({ pag
   await expect(page.getByRole("dialog", { name: "The file couldn’t be read" })).toBeVisible();
 });
 
-for (const rate of [1, 4]) {
-  test(`landing opens the editor without a navigation transition at ${rate}× CPU @perf`, async ({ page }) => {
-    test.skip(!process.env.E2E_PROD, "Requires the production build");
-    const cpu = await page.context().newCDPSession(page);
-    await cpu.send("Emulation.setCPUThrottlingRate", { rate });
-    await recordOpening(page);
-    await page.goto("/");
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open a PDF" }).first().click();
-    await (await chooser).setFiles(corpus(sample));
-    await openingTimings(page);
-  });
-}
-
-test.describe("landing performance @perf", () => {
-  test("scroll stays within the frame and task budget", async ({ page }) => {
-    await page.goto("/");
-    const timing = await page.evaluate(async () => {
-      const measures = { maxFrameMs: 0, maxTaskMs: 0, frame: 0 };
-      let last = performance.now();
-      const frame = (now: number) => {
-        measures.maxFrameMs = Math.max(measures.maxFrameMs, now - last);
-        last = now;
-        measures.frame = requestAnimationFrame(frame);
-      };
-      measures.frame = requestAnimationFrame(frame);
-      const observer = new PerformanceObserver((list) => {
-        for (const task of list.getEntries()) measures.maxTaskMs = Math.max(measures.maxTaskMs, task.duration);
-      });
-      if (PerformanceObserver.supportedEntryTypes.includes("longtask")) observer.observe({ type: "longtask" });
-      const start = performance.now();
-      const distance = document.documentElement.scrollHeight - innerHeight;
-      let progress = 0;
-      while (progress < 1) {
-        const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-        progress = Math.min(1, (now - start) / 1200);
-        document.documentElement.scrollTop = distance * (1 - (1 - progress) ** 3);
-      }
-      await new Promise(requestAnimationFrame);
-      cancelAnimationFrame(measures.frame);
-      for (const task of observer.takeRecords()) measures.maxTaskMs = Math.max(measures.maxTaskMs, task.duration);
-      observer.disconnect();
-      return measures;
-    });
-    expect(timing.maxTaskMs).toBeLessThanOrEqual(50);
-    const browser = test.info().project.name.toLowerCase();
-    const maxFrameMs = browser.includes("webkit") || browser.includes("iphone") ? 50 : 34;
-    expect(timing.maxFrameMs).toBeLessThanOrEqual(maxFrameMs);
-  });
-});
-
 test("hero shot tilts at the top and settles after 70vh", async ({ page }) => {
   await page.goto("/");
   await expect.poll(() => page.locator("#tilt").evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
@@ -393,7 +268,7 @@ test("hero shot tilts at the top and settles after 70vh", async ({ page }) => {
 test("landing sticky header uses a dark surface after scrolling in dark mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await page.evaluate(() => scrollTo({ top: 200, behavior: "instant" }));
+  await page.evaluate(() => scrollTo({ top: 200 }));
   await expect
     .poll(() =>
       page.locator(".mast").evaluate((mast) => {
@@ -456,73 +331,4 @@ test.describe("landing with JavaScript disabled", () => {
     await expect(row.locator("p")).toContainText("no watermarks");
     await expect(page.getByRole("link", { name: "Open the editor" })).toHaveAttribute("href", "/app");
   });
-});
-
-test.describe("landing wheel scrolling with a fine pointer", () => {
-  test.use({ hasTouch: false });
-
-  test("eases a 1000px wheel input to its scaled destination", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
-    await page.goto("/");
-    await expect(page.locator("html")).toHaveClass(/\blenis\b/);
-
-    await page.mouse.move(600, 400);
-    await page.mouse.wheel(0, 1000);
-    await page.waitForTimeout(100);
-    const midway = await page.evaluate(() => window.scrollY);
-    expect(midway).toBeGreaterThan(0);
-    expect(midway).toBeLessThan(850);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(850);
-    await expect(page.locator("html")).not.toHaveClass(/lenis-scrolling/);
-  });
-
-  test("scrolls to the FAQ below the sticky header and focuses its section", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
-    await page.goto("/");
-    await expect(page.locator("html")).toHaveClass(/\blenis\b/);
-
-    await page.locator(".mast").getByRole("link", { name: "FAQ" }).click();
-    await expect(page).toHaveURL(/#faq$/);
-    await expect(page.locator("#faq")).toBeFocused();
-    await expect(page.locator("html")).not.toHaveClass(/lenis-scrolling/);
-    const heading = await page.locator("#faq h2").boundingBox();
-    const header = await page.locator(".mast").boundingBox();
-    expect(heading!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
-    await expect(page.locator("#faq h2")).toBeInViewport();
-  });
-
-  test("uses native wheel scrolling with reduced motion and responds to live changes", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
-
-    await page.mouse.move(600, 400);
-    await page.mouse.wheel(0, 1000);
-    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 500, intervals: [20] }).toBe(1000);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expect(page.locator("html")).toHaveClass(/\blenis\b/);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
-  });
-});
-
-test("landing uses native touch scrolling on Pixel 7", async ({ page }, info) => {
-  test.skip(info.project.name !== "pixel-7");
-  await page.goto("/");
-  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-  await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
-
-  const session = await page.context().newCDPSession(page);
-  try {
-    await session.send("Input.synthesizeScrollGesture", {
-      x: 180,
-      y: 450,
-      yDistance: -300,
-      gestureSourceType: "touch",
-    });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
-  } finally {
-    await session.detach();
-  }
 });

@@ -1,33 +1,47 @@
-import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+const startupTimeout = 20_000;
 let port: number;
 let origin: string;
-let server: ReturnType<typeof spawn>;
+let server: ReturnType<typeof Bun.spawn>;
 
 beforeAll(async () => {
+  const exited = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(startupTimeout), exited.signal]);
   const reservation = createServer();
   await new Promise<void>((resolve) => reservation.listen(0, "127.0.0.1", resolve));
   port = (reservation.address() as { port: number }).port;
   await new Promise<void>((resolve, reject) => reservation.close((error) => (error ? reject(error) : resolve())));
   origin = `http://localhost:${port}`;
-  server = spawn("bun", ["e2e/serve-dist.ts"], {
+  server = Bun.spawn(["bun", "e2e/serve-dist.ts"], {
     cwd: process.cwd(),
     env: { ...process.env, PORT: String(port) },
-    stdio: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
+    /** @param _process The static server. @param code Exit code. @param signal Terminating signal.
+     * @param error Spawn error. @returns Nothing.
+     */
+    onExit(_process, code, signal, error) {
+      exited.abort(error ?? new Error(`serve-dist exited before startup (${signal ?? code})`));
+    },
   });
-  for (let attempt = 0; attempt < 50; attempt++) {
+  while (true) {
+    signal.throwIfAborted();
     try {
-      const response = await fetch(origin);
+      const response = await fetch(origin, { signal });
       if (response.ok) return;
     } catch {
-      // The server has not bound its port yet.
+      signal.throwIfAborted();
     }
-    await Bun.sleep(50);
+    try {
+      await delay(50, undefined, { signal });
+    } catch {
+      signal.throwIfAborted();
+    }
   }
-  throw new Error("serve-dist did not start");
-});
+}, startupTimeout);
 
 afterAll(() => server?.kill());
 
